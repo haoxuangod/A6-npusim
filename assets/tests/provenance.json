@@ -1,0 +1,201 @@
+{
+  "source_files": [
+    {
+      "original": "historical-source/scripts/suanzi/fa_all.py",
+      "copy": "sources/fa_all.py",
+      "sha256": "ec9209ee1bf2c1678a12f072181752c69cdee858eeef2697fa54af8dc1c024c4",
+      "original_sha256": "2576bc44d69a0c5b0df5a6ecb51a5f12c0fdb51753d151f09fd5f122c3317bcf",
+      "distribution_change": "Only FA_TEST_DATA_ROOT selection in _run_fa_case: remove machine-local fallback and reject missing/empty values; kernel, launcher and assertions unchanged"
+    },
+    {
+      "original": "historical-source/scripts/suanzi/utils.py",
+      "copy": "sources/utils.py",
+      "sha256": "5dd3b90edb326191a989050ef916b56029ab3b254d1027c010240d171753020f"
+    },
+    {
+      "original": "historical-source/scripts/suanzi/test_A6_gmm.py",
+      "copy": "sources/test_A6_gmm.py",
+      "sha256": "1b498fddb23729abd1c4da7cb8896076a231cc65e878f80a0cea2a1645a83222"
+    }
+  ],
+  "test_contract": {
+    "fa": {
+      "source_case": [
+        3,
+        2,
+        4,
+        32,
+        32
+      ],
+      "input_shape": [
+        64,
+        4,
+        32
+      ],
+      "dtype": "bfloat16",
+      "outputs": [
+        "res",
+        "dq",
+        "dk",
+        "dv"
+      ],
+      "atol": 0.005,
+      "rtol": 0.005,
+      "dk_exception": "Original rule: only one failed element and ordered BF16 bit distance <= 2"
+    },
+    "gemm": {
+      "m_splits": [
+        5,
+        16,
+        30,
+        7
+      ],
+      "N": 64,
+      "K": 64,
+      "seed": 0,
+      "input_dtype": "float16",
+      "output_dtype": "float32",
+      "atol": 0.001,
+      "rtol": 0.001,
+      "reference": "CPU FP32 grouped matrix multiplication A_g @ B_g.T, concatenated across groups; no ACLNN comparison"
+    }
+  },
+  "fa_data": [
+    {
+      "original": "historical-data/fa/dump1_case3/q.pt",
+      "original_shape": [
+        256,
+        16,
+        32
+      ],
+      "original_sha256": "baee6e3f0f848b803709e332244b38b7c55cae30803f57f57f73cc9ac534886d",
+      "slice": "[:64, :4, :32]",
+      "file": "data/fa_case3/q.pt",
+      "shape": [
+        64,
+        4,
+        32
+      ],
+      "sha256": "8aaeb9b74df3e7fa4631e58d6270d927626603372924e004ebcaeba9b1c2e099"
+    },
+    {
+      "original": "historical-data/fa/dump1_case3/k.pt",
+      "original_shape": [
+        256,
+        16,
+        32
+      ],
+      "original_sha256": "a9d5301615a65eee38f201aba3cbd8bac336c15693099d98e9e203467f4b5268",
+      "slice": "[:64, :4, :32]",
+      "file": "data/fa_case3/k.pt",
+      "shape": [
+        64,
+        4,
+        32
+      ],
+      "sha256": "131572ff553486875180883c6ad3ae2a2d7a7b8712b31fd698e66b6dfdd1209d"
+    },
+    {
+      "original": "historical-data/fa/dump1_case3/v.pt",
+      "original_shape": [
+        256,
+        16,
+        32
+      ],
+      "original_sha256": "325bbfbd9890a980881c095156b78a2bf87ce0512e73e695bb932fb1ecda972d",
+      "slice": "[:64, :4, :32]",
+      "file": "data/fa_case3/v.pt",
+      "shape": [
+        64,
+        4,
+        32
+      ],
+      "sha256": "2e33d4918cf8012edaaf548eff75790db0dd3a7406f96eb16c1c1039bb5b0586"
+    },
+    {
+      "original": "historical-data/fa/dump1_case3/do.pt",
+      "original_shape": [
+        256,
+        16,
+        32
+      ],
+      "original_sha256": "9d0679df8cd204e505c45f2d8350fd8298bd54e8e559cd14e7919d037d146a70",
+      "slice": "[:64, :4, :32]",
+      "file": "data/fa_case3/do.pt",
+      "shape": [
+        64,
+        4,
+        32
+      ],
+      "sha256": "a0be0817e865f03913d2bf2d5a58dc211c29b9fc735cb73e2e93cf868950e94d"
+    },
+    {
+      "original": "historical-data/fa/dump1_case3/res.pt",
+      "original_shape": [
+        256,
+        16,
+        32
+      ],
+      "original_sha256": "d22ed509e2f3f1457718fb40fdd460cc6e8322a7909e77d38b21b94192c47480",
+      "slice": "[:64, :4, :32]",
+      "file": "data/fa_case3/res.pt",
+      "shape": [
+        64,
+        4,
+        32
+      ],
+      "sha256": "5c1df818319e586571aa64acd7d870630c7b17cf616f264420de0a15f8e0b6c6"
+    },
+    {
+      "original": "historical-data/fa/dump1_case3/dq.pt",
+      "original_shape": [
+        256,
+        16,
+        32
+      ],
+      "original_sha256": "059d4b647576fa87bfb5db2b3453c773273992848d549fddbae64869e05582c5",
+      "slice": "[:64, :4, :32]",
+      "file": "data/fa_case3/dq.pt",
+      "shape": [
+        64,
+        4,
+        32
+      ],
+      "sha256": "8eeeafdc0e25d15ca98447dc09920823faa5bae9c4772273757dcd9ffc39f028"
+    },
+    {
+      "original": "historical-data/fa/dump1_case3/dk.pt",
+      "original_shape": [
+        256,
+        16,
+        32
+      ],
+      "original_sha256": "5127c2691b385951af87f3b7f04ef599a19604c3ab615a257ad1a3473e94ab08",
+      "slice": "[:64, :4, :32]",
+      "file": "data/fa_case3/dk.pt",
+      "shape": [
+        64,
+        4,
+        32
+      ],
+      "sha256": "f153576cf4b085525cc5dadf999087623fd8e3a7f15900b02d3cbe874b025df4"
+    },
+    {
+      "original": "historical-data/fa/dump1_case3/dv.pt",
+      "original_shape": [
+        256,
+        16,
+        32
+      ],
+      "original_sha256": "9cbe6a68e2c5831e962b6f60c1cbf98931a5613da26f9be222cb06cb80cc03dc",
+      "slice": "[:64, :4, :32]",
+      "file": "data/fa_case3/dv.pt",
+      "shape": [
+        64,
+        4,
+        32
+      ],
+      "sha256": "c8fccc5aaf7b9e4f50892af2468fe795514ef2d528da2111a6fa9c864b2ea3a0"
+    }
+  ]
+}
