@@ -3,7 +3,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import time
 import traceback
 
@@ -12,17 +11,7 @@ import torch
 
 def prepare_runtime():
     import torch_npu  # noqa: F401
-    from triton.backends.ascend.driver import NPUUtils
-
-    if not os.environ.get('PROBE_NPU_UTILS'):
-        print('NPU_UTILS=native', flush=True)
-        return
-    source = Path(os.environ['PROBE_NPU_UTILS']).resolve(strict=True)
-    target = Path(os.environ['TRITON_CACHE_DIR']) / 'fixed-utils/npu_utils.so'
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, target)
-    NPUUtils._build_or_get_cached_so = lambda self: str(target)
-    print(f'NPU_UTILS={target}', flush=True)
+    print('NPU_UTILS=native', flush=True)
 
 
 def compare(name, actual, expected, checks, tensors, *, atol, rtol, dk_exception=False):

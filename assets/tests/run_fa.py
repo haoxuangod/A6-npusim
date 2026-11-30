@@ -9,7 +9,7 @@ BASE = Path(__file__).resolve().parent
 
 
 def run(checks, tensors):
-    # Import only after execute() installs the NPUUtils adapter: this source
+    # Import only after execute() prepares the NPU runtime: this source
     # queries the NPU properties at module import time.
     sys.path.insert(0, str(BASE / 'sources'))
     import fa_all

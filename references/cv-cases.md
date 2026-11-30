@@ -5,7 +5,7 @@
 - `assets/vector_add.py`：256 个 FP32 元素加一，保持原入口。
 - `assets/tests/run_fa.py`：固定小尺寸 FA 前向及反向验证。
 - `assets/tests/run_gemm.py`：分组 GEMM 与 CPU FP32 真值的验证。
-- `assets/tests/support.py`：上下文复用、CPU 比较和结果记录，不修改 kernel。
+- `assets/tests/support.py`：运行时初始化、CPU 比较和结果记录，不修改 kernel。
 - `assets/tests/sources/`：FA、分组 GEMM 和工具函数源码；`fa_all.py` 唯一适配是移除原测试数据的机器路径 fallback，要求显式 `FA_TEST_DATA_ROOT`。kernel、launcher、比较断言未改；其余两个文件保持原字节。
 - `assets/tests/data/fa_case3/`：8 份 FA 输入/梯度/golden 的小尺寸切片。
 - `assets/tests/provenance.json`：源码与数据来源、SHA-256、shape 及切片方式。
@@ -27,7 +27,7 @@ GEMM 在另一个新运行目录执行相同过程，将命令中的 `run_fa.py`
 
 这里将 `tests/` 的内容完整复制到运行目录根，保留 `support.py`、`sources/` 和 `data/` 的相对关系。部分 cannsim 版本的命令路径解析可能把带目录的入口误判为文件路径；使用不带目录分隔符的入口文件名可避免这类兼容问题。具体限制须核对实际安装，不因此修改 CANN。
 
-配置 A6_NPU_UTILS_SO 时，两个入口会在导入原始算子之前安装 NPUUtils 适配；留空时使用原生实现。FA 原始模块在 import 时查询 NPU 属性，因此不能先 import `fa_all` 再注入适配。
+需要上下文复用时，先按[源码修复与原生编译](environment.md#triton-native-context)修复所用 Triton，再以新进程和独立缓存运行；两个入口均保留原生构建路径，不注入外置库。FA 原始模块在 import 时查询 NPU 属性，源码修复必须在导入 `fa_all` 前完成；loader 修复不代表 autograd 或完整 FA 已修复。
 
 ## FA 的测试内容
 

@@ -11,7 +11,9 @@
 
 | 目录 | 用途 |
 |---|---|
-| `config/`、`scripts/` | 本地环境配置模板和加载器 |
+| [configuration](configuration/SKILL.md) | 三类输入归一、环境适配与最终配置交付 |
+| [resources](resources/SKILL.md) | 紧贴启动的即时资源门（服务管理时在其槽内），拒绝时不启动 |
+| `config/`、`scripts/` | 环境模板/加载器、严格JSON副本及一次性资源检查helper |
 | `assets/` | 连通性、FA 与分组 GEMM 用例及来源记录 |
 | `references/` | 环境、日志、异常、周期分析和准入规则 |
 | [experiences](experiences/launch_cpp_multi_case_session.md) | 会话复用的通用方法与边界 |
@@ -36,7 +38,7 @@ source /path/to/A6-npusim/scripts/activate.sh \
        /path/to/A6-npusim/config/environment.local.sh || exit 1
 ```
 
-加载器只检查路径、加载环境和导出变量，不安装软件、不初始化设备、不写模型配置。`A6_MODEL_THREADS` 是期望值，不证明模型实际采用；上下文复用库 `A6_NPU_UTILS_SO` 可选，须经当前 ABI 和故障证据确认。模型目录、cwd 配置、JSON/CFG 优先级按实际消费者核查，不套用某一版本的行为；任何调整都不得影响在用安装。完整变量说明与无设备初始化的检查示例见 [环境文档](references/environment.md)。
+加载器只检查路径、加载环境和导出变量，不安装软件、不初始化设备、不写模型配置。`A6_MODEL_THREADS`默认留空：先读模型默认，再自动环境适配；非空只是有来源的期望输入，不证明模型采用。两入口先完成[配置确认](configuration/SKILL.md)，再执行[资源检查](resources/SKILL.md)（任务由服务管理时在其执行槽内，本机独立运行时直接用本机容量）；显式不适配须用户选择，资源不足仍不启动。缺省资源阈值是明确标注的保守启动策略，不是硬件极限或实测性能结论。需要上下文复用时，按[源码修复与原生编译](references/environment.md#triton-native-context)处理所用 Triton，不注入外置库。完整变量说明见[环境文档](references/environment.md)。
 
 ## 验证范围
 
@@ -44,10 +46,10 @@ source /path/to/A6-npusim/scripts/activate.sh \
 
 ```bash
 # 在 A6-npusim 仓库根目录执行。
-python -m unittest discover -s tests -p 'test_portable_fa_data_path.py' -v
+python -B -m unittest discover -s tests -v
 ```
 
-该测试仅从 `fa_all.py` 提取数据路径赋值及 guard，检查缺失/空配置报错和显式路径保留，不导入 torch/Triton、不加载 `.pt`、不运行模型。实际模型验收须按子入口在目标 Linux 环境独立执行；静态检查和历史运行记录不能作为当前环境的实跑通过证明。
+回归只检查FA数据路径、严格配置副本、合成资源样本、失败短路及入口引用，不导入torch/Triton、不加载`.pt`、不运行模型。Linux/WSL采样helper为一次性缺省门，不是新调度器；受限cgroup/affinity交现有服务，不支持时拒绝。实际模型验收与fresh-agent行为验证须在目标环境独立执行；静态检查和历史记录不能作为当前实跑通过证明。
 
 随附 vector_add、FA、分组 GEMM 的参数和比较规则见 [CV 用例](references/cv-cases.md)。数值通过与自然退出分开验收；性能解释的进一步改进仍在待处理 issue 中，不能声称已完成。
 
@@ -75,4 +77,4 @@ python -m unittest discover -s tests -p 'test_portable_fa_data_path.py' -v
 
 公开分发前，维护者须确认 `assets/tests/sources/` 的源码，以及 `assets/tests/data/fa_case3/` 中 q/k/v/do/res/dq/dk/dv 八份输入、梯度与 golden 数据的来源和再分发许可。不要把权属不明的资产视为已获授权。仅加载可信来源的 PyTorch 序列化文件。
 
-仓库未提供许可证。SDK、编译器、模型和可选适配库另受各自许可约束，需自行获取，不随此仓库分发。发布前须独立审查 Git 历史及资产再分发授权；删除当前文件中的敏感信息不等于历史中的相同内容已删除。
+仓库未提供许可证。SDK、编译器和模型另受各自许可约束，需自行获取，不随此仓库分发。发布前须独立审查 Git 历史及资产再分发授权；删除当前文件中的敏感信息不等于历史中的相同内容已删除。

@@ -36,15 +36,19 @@ description: 直接运行 CANN 包内 CAMODEL 并输出周期和估计耗时。
   run.sh、原始日志、退出记录
 ```
 
-冻结源文件和副本的 SHA。私有模型配置只改已授权项，例如消费者支持的 `sysconf.esl_top_thread_cnt`，并读回 override 日志；主机线程数、AI core 数、AIC/AIV 核频率分别记录。不改 SDK、原 bin 或原用例预期。
+冻结源文件和副本的SHA。按[配置确认](../configuration/SKILL.md)完成输入归一、环境适配，交付同一合同的独立`MODEL_CONFIG`、最终线程和来源收据；按[资源检查](../resources/SKILL.md)准备预算参数。只改确认项并读回override日志；主机线程数、AI core数、AIC/AIV核频率分别记录。不改SDK、原bin、用户原配置或原用例预期。
 
 ## 3. 执行该包的 sim
 
-下面是已核实 dav_9201/Ascend960DT_968B7 加载方式的可配置命令骨架。`CANN_ROOT`、`A6_RUN` 和 `MODEL_CONFIG` 必须先指向正确的现有路径；其他目标不能照抄示例硬件值。运行目录和任务资产按前两步已准备好，命令本身不负责凭空创建任务。
+下面是已核实dav_9201/Ascend960DT_968B7加载方式的可配置命令骨架。先设`A6_SKILL_DIR`为skill根目录、`CANN_ROOT`为所选包，`A6_RUN`为本轮绝对路径；前两步与两个子skill的准备片段在同一bash完成，传入最终配置与资源参数。其他目标不能照抄示例硬件值；命令不凭空创建任务。仅限已核实支持`CAMODEL_CONFIG_PATH`的消费者。
 
 ```bash
-# 经原任务服务或现有监督器执行此脚本，先取得同一机器执行槽。
+# 任务由原任务服务/监督器管理时，经其取得同一机器执行槽；本机独立运行时直接执行。
 # 不将此脚本再次包在 npusim record 内，也不在 SDK 安装目录直接运行。
+: "${A6_SKILL_DIR:?指定skill根目录}" "${CANN_ROOT:?指定CANN包}" "${A6_RUN:?本轮目录}"
+: "${A6_FINAL_THREADS:?最终线程}" "${A6_EFFECTIVE_CPUS:?有效CPU}"
+: "${A6_RESOURCE_MODE:?资源预算模式}"
+declare -p A6_RESOURCE_ARGS >/dev/null 2>&1 || exit 1
 source "$CANN_ROOT/set_env.sh" || exit 1
 cd "$A6_RUN" || exit 1
 : "${MODEL_CONFIG:?指定本轮实际模型配置文件}"
@@ -57,10 +61,13 @@ export ESL_SOC_VERSION=Ascend960DT_968B7
 export CAMODEL_CALL_TYPE=1
 export CAMODEL_CONFIG_PATH="$MODEL_CONFIG"
 export LD_LIBRARY_PATH="./:${LD_LIBRARY_PATH:-}"
+python -B "$A6_SKILL_DIR/scripts/check_resources.py" \
+    --output "$A6_RUN/resources.json" --threads "$A6_FINAL_THREADS" \
+    --effective-cpus "$A6_EFFECTIVE_CPUS" "${A6_RESOURCE_ARGS[@]}" || exit 1
 exec ./sim
 ```
 
-`CAMODEL_CALL_TYPE=1` 选择上述已确认的任务加载路径；不是所有模型版本的通用常量。外层监督器应从一开始就保存 stdout/stderr、开始/结束时间、模型返回码和锁收据；沿用已有服务的串行队列/机器锁，不为直跑再造执行器或第二套调度。
+`CAMODEL_CALL_TYPE=1` 选择上述已确认的任务加载路径；不是所有模型版本的通用常量。由外层服务/监督器执行时应从一开始保存 stdout/stderr、开始/结束时间、模型返回码和锁收据，并沿用其串行队列/机器锁；本机独立运行时至少自行保存同等记录。不为直跑再造执行器或第二套调度。
 
 保持与主入口相同的运行约束：不自动超时、停进程或重试；工具连接中断不等于模型退出。确认同一 attempt 的状态再接续，不重复启动。用户仅授权 npusim 运行时，不因这条入口存在就自行切换。
 

@@ -22,7 +22,7 @@ Triton Python kernel
 
 ## 1. 选择环境与用例
 
-先读取 [环境配置](../references/environment.md)，选择已验证的编译器组合和上下文复用处理。其他机器按实际安装路径调整，不假设本地目录和兼容型号通用。
+先读取 [环境配置](../references/environment.md)，选择已验证的编译器组合；需要上下文复用时按[源码修复与原生编译](../references/environment.md#triton-native-context)处理。其他机器按实际安装路径调整，不假设本地目录和兼容型号通用。
 
 优先直接调用原始 kernel。记录源码版本、dtype、shape、grid、编译参数及参考公式。缩小 shape 时保留整除、分块、分组、布局、mask、dtype 配对等算子约束；不要用非法输入制造后端失败，也不要为了通过而静默改计算语义。CPU 参考计算使用 CPU 张量。
 
@@ -51,14 +51,24 @@ cd "$A6_RUN"
 
 CANN 环境脚本、模型选择逻辑和配置搜索方式随包而异。检查实际入口源码、帮助和启动日志：有的包通过 `ASCEND_TOOLKIT_HOME` 与 SoC 映射选择模型目录，有的接入需要 `CA_MODEL_PATH` 或额外模型环境脚本。不能把 `npusim/core/record/paths.py` 的某种实现推广到所有版本，也不能一律断言工作目录配置被忽略。需要额外脚本时用 `A6_MODEL_ENV_SCRIPT` 指定；最终以用户进程映射和实际配置加载日志验证。Python 环境须包含匹配的 torch、torch_npu 和 Triton Ascend 后端。
 
-任何配置调整都先核对消费者，优先使用支持的独立配置或独立安装副本。不得修改其他任务使用中的安装；确需修改共享配置时先取得授权、等待使用者结束、备份并安排恢复。仅复制配置或设置环境变量不证明消费者会读取它。
+在本轮目录按[配置确认](../configuration/SKILL.md)完成输入归一、环境适配并生成最终独立配置，再按[资源检查](../resources/SKILL.md)准备预算参数。两阶段未完成不启动；不得修改SDK、用户原文件或在用共享配置。仅复制配置或设置环境变量不证明消费者会读取它。下例限已核实支持`CAMODEL_CONFIG_PATH`的消费者；其他版本先核实隔离传参方式，不猜。
 
-先检查测试入口的 imports 和环境变量读取，准备它依赖的模块、输入及变量（不能假定只有 `PROBE_NPU_UTILS`）。复制用户用例及所需模块/输入到运行目录，或保留正确的模块搜索路径；本地文件名有助于规避旧版 cannsim 命令路径解析差异。首次连通性验证可用附带的 [vector_add.py](../assets/vector_add.py)：
+先检查测试入口的 imports 和环境变量读取，准备它依赖的模块、输入及变量。复制用户用例及所需模块/输入到运行目录，或保留正确的模块搜索路径；本地文件名有助于规避旧版 cannsim 命令路径解析差异。首次连通性验证可用附带的 [vector_add.py](../assets/vector_add.py)：
 
 ```bash
 cp "$A6_SKILL_DIR/assets/vector_add.py" ./user_app.py
-# 配置中的 A6_NPU_UTILS_SO 非空时，加载器已设置 PROBE_NPU_UTILS。
+# 需要上下文复用时，先按环境文档修复所用 Triton 源码；本轮由原生路径构建扩展。
 
+# 配置与资源子skill的准备片段已在同一bash中执行。
+: "${MODEL_CONFIG:?先完成配置确认}" "${A6_FINAL_THREADS:?最终线程}"
+: "${A6_EFFECTIVE_CPUS:?有效CPU}" "${A6_RESOURCE_MODE:?资源预算模式}"
+declare -p A6_RESOURCE_ARGS >/dev/null 2>&1 || exit 1
+test -f "$MODEL_CONFIG" || exit 1
+export CAMODEL_CONFIG_PATH="$MODEL_CONFIG"
+# 任务由既有服务管理时先取得其执行槽；本机独立运行时直接采样。不能复用排队前快照。
+python -B "$A6_SKILL_DIR/scripts/check_resources.py" \
+    --output "$A6_RUN/resources.json" --threads "$A6_FINAL_THREADS" \
+    --effective-cpus "$A6_EFFECTIVE_CPUS" "${A6_RESOURCE_ARGS[@]}" || exit 1
 status=0
 python -u -m "$A6_SIM_MODULE" record "python -u user_app.py" \
     -s "$A6_SIM_SOC" -o "$A6_RUN/profile" > "$A6_RUN/run.log" 2>&1 || status=$?
@@ -67,7 +77,7 @@ printf '%s\n' "$status" > "$A6_RUN/exitcode"
 # 输出模型实际配置、各 kernel cycle、按频率换算的模拟时间；缺项明确报原因。
 ```
 
-示例执行 256 个 FP32 元素加一，与 CPU 逐元素精确比较，写出 `result.json` 和 `process-maps.txt`。其中 `checks=1` 表示对整个输出张量进行一次精度比较，`elements=256` 是比较的元素数。其他用例按实际比较项目记录，不能照抄固定计数。`PROBE_NPU_UTILS` 只有用例显式读取并注入时才生效，不是 cannsim 或 Triton 的标准开关。
+示例执行 256 个 FP32 元素加一，与 CPU 逐元素精确比较，写出 `result.json` 和 `process-maps.txt`。其中 `checks=1` 表示对整个输出张量进行一次精度比较，`elements=256` 是比较的元素数。其他用例按实际比较项目记录，不能照抄固定计数。示例不注入预编译库；上下文复用源码修复及 `TRITON_ALWAYS_COMPILE` 的适用范围见环境文档。
 
 小 shape 也可能耗费较多宿主时间；初始化、执行和收尾时间不是 kernel 性能。命令将日志写入本轮 `run.log`，可在另一个终端用 `tail -f` 观察。若版本支持 heartbeat/phase，可结合 CPU/内存、task 完成、指令进度及数值输出判断；心跳存在本身不证明 kernel 持续推进，不假定固定心跳周期。
 
@@ -91,8 +101,8 @@ printf '%s\n' "$status" > "$A6_RUN/exitcode"
 
 ### 资源与退出异常
 
-- 数值 PASS 后发生 SIGSEGV 仍是退出失败。保留栈和实际库映射，独立检查上下文生命周期；适配库是可选诊断措施，不是所有环境的必需项，也不保证修复所有崩溃。
-- 并发前检查可用资源、现有任务和机器执行锁，默认先顺序运行，不套用其他机器的内存或线程预算。
+- 数值 PASS 后发生 SIGSEGV 仍是退出失败。保留栈和实际库映射，独立检查上下文生命周期；此处源码修复只覆盖 Triton loader，不代表 autograd 或完整 FA 已修复，也不保证修复所有崩溃。
+- 每次新增启动都执行资源子skill；本任务由服务管理时其准入与机器锁不变，默认先顺序运行，不套用其他机器的预算。
 - 退出码 137 在常见 shell 约定下可能表示 SIGKILL，但不能单凭它认定 OOM。结合监督器、内核或 cgroup 记录确认来源；记录缺失时保留未知。该状态不授权终止或清理任何进程，尤其不能仅凭文件名判断进程归属。
 
 ## 3. 默认汇总 cycle、模型配置与估计时间

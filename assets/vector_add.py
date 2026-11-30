@@ -1,24 +1,12 @@
 """Minimal A6 Triton smoke test; launch through cannsim, compare on CPU."""
 import hashlib
 import json
-import os
-import shutil
 from pathlib import Path
 
 import torch
 import torch_npu
 import triton
 import triton.language as tl
-
-if os.environ.get("PROBE_NPU_UTILS"):
-    from triton.backends.ascend.driver import NPUUtils
-
-    source_so = Path(os.environ["PROBE_NPU_UTILS"]).resolve(strict=True)
-    fixed_so = Path(os.environ["TRITON_CACHE_DIR"]) / "fixed-utils/npu_utils.so"
-    fixed_so.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source_so, fixed_so)
-    NPUUtils._build_or_get_cached_so = lambda self: str(fixed_so)
-    print(f"NPU_UTILS={fixed_so}", flush=True)
 
 
 @triton.jit
