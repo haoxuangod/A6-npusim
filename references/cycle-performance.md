@@ -11,6 +11,14 @@
 
 取数前先按 [日志与结果判读](log-reading.md) 选择本轮原始日志和结果，避免 dashboard 截断或多 attempt 混用。`get_sys_cnt` raw counter 不是本页 SDK 指令 cycle 字段；其频率/时钟域未经核实，不用 AIC/AIV 核频率换算。
 
+## 运行前：确认日志保留方式
+
+npusim/cannsim 的归档不一定包含全部模型文本日志；先核本包的清理时点和实际路径。有官方保留开关时优先使用。若已核实 SDK 等待 USER_APP 结束后清理 `cwd/log`、`cwd/run_log` 及 `CAMODEL_LOG_PATH` 指向的模型日志，使用 [Triton 运行片段](../triton/SKILL.md) 的同步尾部：原 Python 自然退出后、USER_APP 返回前执行 `scripts/preserve_logs.py`。不能等 record 返回后才复制，也不使用后台抢拷、强退或修改 SDK。其他 SDK 路径/顺序不同须先核合同，不强套这三个源；CAMODEL 直跑不套此 npusim 包装。
+
+`--output` 必须是本轮独占、尚不存在且在全部清理源之外的目录。helper 读取实际 USER_APP 的 cwd 和 `CAMODEL_LOG_PATH`，允许辅助目录为空，尽力复制已有日志后再判缺失/全空/不一致。失败保留部分副本与错误收据；目的地碰撞或无法创建时不写旧目录，错误收据输出到内层 stdout，外层仍须以非零状态/缺失收据判失败。
+
+取数前核对 `retention-exitcode`、`retention-check-exitcode`、`preserved/retention-receipt.json` 及三份源前/源后/副本清单。保全通过后，优先读 SDK 产物；缺少原始日志时读取本轮 `preserved/log`、`preserved/run_log`、`preserved/log_ca`，按清单核对文件大小/SHA。保全成功仅证明复制时文件一致且有非空日志，不证明数值、自然退出、目标 kernel 映射、指令配对或核频率完整；这些仍逐项判定。链接只保留链接本身与目标字符串，不保证目标在 SDK 清理后可用。
+
 ## 1. 先确认实际模型配置
 
 在本轮运行目录记录以下信息，路径只保存在运行产物，不写死进通用 skill：

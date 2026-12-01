@@ -63,7 +63,8 @@ class PreflightWiringTests(unittest.TestCase):
         self.assertRegex(template, r'(?m)^A6_MODEL_THREADS=\s*$')
 
     def test_activation_accepts_unset_or_empty_but_rejects_invalid_threads(self):
-        if not shutil.which('bash'):
+        bash = shutil.which('bash')
+        if not bash:
             self.skipTest('bash required for shell validation')
         script = (ROOT / 'scripts/activate.sh').read_text(encoding='utf-8')
         # Exercise the production validation block only, not installation/env setup.
@@ -73,12 +74,12 @@ class PreflightWiringTests(unittest.TestCase):
         code = 'A6_TOOLCHAIN=/usr; A6_SIM_SOC=synthetic; check() {\n' + block + '\n}; check'
         code = 'A6_NPU_UTILS_SO=retired-missing-file; ' + code
         for value in ('', '4', '16', '1000'):
-            result = subprocess.run(['bash', '-s'],
+            result = subprocess.run([bash, '-s'],
                                     input=('A6_MODEL_THREADS=' + shlex.quote(value) + '; ' + code + '\n').encode(),
                                     capture_output=True)
             self.assertEqual(result.returncode, 0, (value, result.stderr))
         for value in ('0', '-2', 'true', '4.0', ' 4', '4 '):
-            result = subprocess.run(['bash', '-s'],
+            result = subprocess.run([bash, '-s'],
                                     input=('A6_MODEL_THREADS=' + shlex.quote(value) + '; ' + code + '\n').encode(),
                                     capture_output=True)
             self.assertNotEqual(result.returncode, 0, value)
@@ -132,7 +133,8 @@ class PreflightWiringTests(unittest.TestCase):
         self.assertIn('resources/SKILL.md', text)
 
     def test_real_gate_snippets_stop_before_launch_on_failure(self):
-        if not shutil.which('bash'):
+        bash = shutil.which('bash')
+        if not bash:
             self.skipTest('bash required')
         for name in ('triton', 'camodel'):
             text = (ROOT / name / 'SKILL.md').read_text(encoding='utf-8')
@@ -144,7 +146,7 @@ class PreflightWiringTests(unittest.TestCase):
                           'A6_SKILL_DIR=/skill; A6_RUN=/run; A6_FINAL_THREADS=3; '
                           'A6_EFFECTIVE_CPUS=8; A6_RESOURCE_ARGS=(--probe)\n' + gate +
                           '\nprintf "launch-boundary-reached\\n"\n')
-                result = subprocess.run(['bash', '-s'], input=script.encode(), capture_output=True)
+                result = subprocess.run([bash, '-s'], input=script.encode(), capture_output=True)
                 with self.subTest(entry=name, gate_status=code):
                     self.assertEqual(result.returncode, 0 if code == 0 else 1)
                     self.assertEqual(b'launch-boundary-reached' in result.stdout, code == 0)

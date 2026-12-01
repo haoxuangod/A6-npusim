@@ -12,18 +12,18 @@
 
 ## 运行命令
 
-每个用例先执行 [Triton 子入口](../triton/SKILL.md) 第 2 节的环境选择及新运行目录准备命令（包括选择 `A6_SIM_MODULE`），然后按下面选择其中一个入口。不要复用上一个用例的 `A6_RUN` 和缓存，也不要直接对 `sources/` 运行 pytest 收集全部大 shape。
+每个用例先按 [Triton 子入口](../triton/SKILL.md) 第 2 节完成环境选择、新运行目录、配置确认和资源预算准备，并核实本包的日志保留方式。不要复用上一个用例的 `A6_RUN` 和缓存，也不要直接对 `sources/` 运行 pytest 收集全部大 shape。
+
+用下面的资产复制替代向量示例的 `user_app.py` 复制命令：
 
 ```bash
 cp -a "$A6_SKILL_DIR/assets/tests/." "$A6_RUN/"
 cd "$A6_RUN"
-status=0
-python -u -m "$A6_SIM_MODULE" record "python -u run_fa.py" \
-    -s "$A6_SIM_SOC" -o "$A6_RUN/profile" > "$A6_RUN/run.log" 2>&1 || status=$?
-printf '%s\n' "$status" > "$A6_RUN/exitcode"
 ```
 
-GEMM 在另一个新运行目录执行相同过程，将命令中的 `run_fa.py` 换成 `run_gemm.py`。向量加一仍按 Triton 子入口的独立示例运行。
+随后在同一 bash 中执行该节从“配置与资源子skill的准备片段已在同一bash中执行”开始的完整运行片段。FA 仅将 `USER_APP` 第一行替换为 `python -u run_fa.py`；保留即时资源检查、同步日志保全与原退出码尾部、`record` 调用和外层收据检查，不另写直接 `record` 命令。原 Python 自然退出后再保全，保全结果与数值、应用及 SDK 退出码分别核对。
+
+GEMM 在另一个独立进程、新运行目录和缓存中执行相同流程，仅将 `USER_APP` 第一行替换为 `python -u run_gemm.py`。向量加一仍按 Triton 子入口的独立示例运行。
 
 这里将 `tests/` 的内容完整复制到运行目录根，保留 `support.py`、`sources/` 和 `data/` 的相对关系。部分 cannsim 版本的命令路径解析可能把带目录的入口误判为文件路径；使用不带目录分隔符的入口文件名可避免这类兼容问题。具体限制须核对实际安装，不因此修改 CANN。
 

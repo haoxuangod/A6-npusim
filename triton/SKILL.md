@@ -53,6 +53,8 @@ CANN 环境脚本、模型选择逻辑和配置搜索方式随包而异。检查
 
 在本轮目录按[配置确认](../configuration/SKILL.md)完成输入归一、环境适配并生成最终独立配置，再按[资源检查](../resources/SKILL.md)准备预算参数。两阶段未完成不启动；不得修改SDK、用户原文件或在用共享配置。仅复制配置或设置环境变量不证明消费者会读取它。下例限已核实支持`CAMODEL_CONFIG_PATH`的消费者；其他版本先核实隔离传参方式，不猜。
 
+运行前按[日志保留方式](../references/cycle-performance.md#运行前确认日志保留方式)核实本包：官方保留能力优先。下例同步尾部**仅适用**已确认在 USER_APP 返回后清理 `cwd/log`、`cwd/run_log` 和 `CAMODEL_LOG_PATH` 的 SDK；必须确认这三个源应存在，且 `$A6_RUN/preserved` 不在任何清理范围内、尚不存在。其他 SDK 使用其实际保留接口，不盲套路径。尾部只复制，不启动或终止用户进程；不在原 Python 自然退出前复制。
+
 先检查测试入口的 imports 和环境变量读取，准备它依赖的模块、输入及变量。复制用户用例及所需模块/输入到运行目录，或保留正确的模块搜索路径；本地文件名有助于规避旧版 cannsim 命令路径解析差异。首次连通性验证可用附带的 [vector_add.py](../assets/vector_add.py)：
 
 ```bash
@@ -69,10 +71,35 @@ export CAMODEL_CONFIG_PATH="$MODEL_CONFIG"
 python -B "$A6_SKILL_DIR/scripts/check_resources.py" \
     --output "$A6_RUN/resources.json" --threads "$A6_FINAL_THREADS" \
     --effective-cpus "$A6_EFFECTIVE_CPUS" "${A6_RESOURCE_ARGS[@]}" || exit 1
+export A6_RUN A6_SKILL_DIR
+# 首 token 仍为 python；整段作为同一个 USER_APP，不能加 exec 或 set -e。
+USER_APP='python -u user_app.py
+app_rc=$?
+printf "%s\n" "$app_rc" > "$A6_RUN/app-exitcode"
+python -B "$A6_SKILL_DIR/scripts/preserve_logs.py" --output "$A6_RUN/preserved" --app-exit "$app_rc"
+retention_rc=$?
+printf "%s\n" "$retention_rc" > "$A6_RUN/retention-exitcode"
+exit "$app_rc"'
 status=0
-python -u -m "$A6_SIM_MODULE" record "python -u user_app.py" \
+python -u -m "$A6_SIM_MODULE" record "$USER_APP" \
     -s "$A6_SIM_SOC" -o "$A6_RUN/profile" > "$A6_RUN/run.log" 2>&1 || status=$?
 printf '%s\n' "$status" > "$A6_RUN/exitcode"
+# SDK 可能不传递内层失败；保全状态、收据、app码分别核对，缺失也失败。
+retention_status=0
+python -B - "$A6_RUN" <<'PY' || retention_status=$?
+import json, sys
+from pathlib import Path
+run = Path(sys.argv[1])
+receipt = json.loads((run / 'preserved/retention-receipt.json').read_text())
+app_rc = int((run / 'app-exitcode').read_text())
+if (int((run / 'retention-exitcode').read_text()) != 0 or
+        receipt['retention_rc'] != 0 or not receipt['all_manifests_equal'] or
+        receipt['app_rc'] != app_rc):
+    raise SystemExit('日志保全失败：检查 run.log、独立退出码及保全收据')
+print('APP_EXIT=%s RETENTION_EXIT=0' % app_rc)
+PY
+printf '%s\n' "$retention_status" > "$A6_RUN/retention-check-exitcode"
+test "$retention_status" -eq 0 || exit 1
 # 默认：按 references/cycle-performance.md 做运行后轻量汇总，保留原 status。
 # 输出模型实际配置、各 kernel cycle、按频率换算的模拟时间；缺项明确报原因。
 ```
@@ -81,7 +108,7 @@ printf '%s\n' "$status" > "$A6_RUN/exitcode"
 
 小 shape 也可能耗费较多宿主时间；初始化、执行和收尾时间不是 kernel 性能。命令将日志写入本轮 `run.log`，可在另一个终端用 `tail -f` 观察。若版本支持 heartbeat/phase，可结合 CPU/内存、task 完成、指令进度及数值输出判断；心跳存在本身不证明 kernel 持续推进，不假定固定心跳周期。
 
-命令字符串可带入口参数，例如 `record "python -u user_app.py 3"`。pytest 用例可改为 `python -m pytest -q test_case.py::test_name`。先跑一个合法的小 shape，再按任务扩大覆盖，不直接启动大量参数组合。
+需要参数时只调整 `USER_APP` 第一行，例如 `python -u user_app.py 3`；pytest 可改为 `python -m pytest -q test_case.py::test_name`，保留后面的保全与退出尾部。入口/参数含空格或引号时按 shell 规则引用，并核对本包解析后的入口、cwd、参数和 `is_python`；不要用 `bash -c`、`env` 或独立 launcher 替换首 token。`exitcode` 是 SDK 状态，`app-exitcode` 是原应用状态，`retention-exitcode` 与 `retention-check-exitcode` 是保全状态；任何一个 0 都不替代其他检查。先跑一个合法的小 shape，再按任务扩大覆盖，不直接启动大量参数组合。
 
 ### Cube/Vector 用例：FA 与分组 GEMM
 
