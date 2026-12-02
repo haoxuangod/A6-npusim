@@ -15,7 +15,8 @@
 | [resources](resources/SKILL.md) | 紧贴启动的即时资源门（服务管理时在其槽内），拒绝时不启动 |
 | `config/`、`scripts/` | 环境模板/加载器、严格JSON副本及一次性资源检查helper |
 | `assets/` | 连通性、FA 与分组 GEMM 用例及来源记录 |
-| `references/` | 环境、日志、异常、周期分析和准入规则 |
+| `references/` | 环境、日志、周期分析和准入规则 |
+| [history](history/README.md) | 历史问题参考，不是默认运行步骤 |
 | [experiences](experiences/launch_cpp_multi_case_session.md) | 会话复用的通用方法与边界 |
 | [issues](issues/0001%20明确cycle统计范围与耗时换算条件.md) | 待处理建议，记录不代表已经实现 |
 | [tests](tests/test_portable_fa_data_path.py) | 不导入设备依赖的轻量回归 |

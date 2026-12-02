@@ -140,7 +140,6 @@ with torch.autograd.set_multithreading_enabled(False):
 1. 未出现编译：检查模块、输入合法性及导入依赖。
 2. Cannot select：核对实际前后端、A6 BC 与目标，保留失败 IR。
 3. 初始化后无输出：核对运行配置，不以 cannsim 返回0为数值通过依据。
-4. 浮点异常中止：按 [异常策略诊断](floating-point-exceptions.md) 核对配置、临时对照并恢复。
-5. 结果正确但退出异常：保留退出栈、上下文复用情况和实际模型库映射。常规流程关闭 core dump 以免产生大文件；若要定位 SIGSEGV，可另建独立诊断轮，在确认磁盘容量及系统 core_pattern 后启用 core dump，或用调试器捕获栈。不要因数值通过而跳过收尾，也不要将崩溃一律归因于重复 set_device。
+4. 结果正确但退出异常：保留退出栈、上下文复用情况和实际模型库映射。常规流程关闭 core dump 以免产生大文件；若要定位 SIGSEGV，可另建独立诊断轮，在确认磁盘容量及系统 core_pattern 后启用 core dump，或用调试器捕获栈。不要因数值通过而跳过收尾，也不要将崩溃一律归因于重复 set_device。
 
 `CANNSIM_NO_DELAY=1` 关闭工具人为等待，不是硬件加速开关。OMP/MKL 线程和模型主机线程也不等于 AI core 数。环境串用时从新 shell 激活指定配置，先查明来源，不把长串 unset 当作通用前置步骤。
