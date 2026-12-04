@@ -45,7 +45,7 @@ source /path/to/A6-npusim/scripts/activate.sh \
 
 ## 功能验证
 
-实际功能用例是 `assets/vector_add.py` 和 `assets/tests/` 下的 FA、分组 GEMM；后者包含运行入口、算子源码、输入及 golden 数据。按 [CV 用例](references/cv-cases.md) 的完整流程准备环境、配置、资源与独立运行目录，再运行和比较结果，不直接对源码目录批量收集执行。
+实际功能用例是 `assets/vector_add.py` 和 `assets/tests/` 下的 FA、分组 GEMM；后者包含运行入口、算子源码、输入及 golden 数据。`assets/tests/sim/broadcast_to_AB_007_V121_AIV/` 另存一个 sim 文件加载路径的两任务原生 case（warmup AIC + broadcast AIV，无数值 oracle 与源码），按 [sim 原生 case 用例](references/cv-cases.md#sim-原生-case-用例) 接入 sim 文件加载入口。按 [CV 用例](references/cv-cases.md) 的完整流程准备环境、配置、资源与独立运行目录，再运行和比较结果，不直接对源码目录批量收集执行。
 
 数值结果、自然退出、配置生效和性能证据分别验收。静态审查、哈希检查或工具开发自测通过，都不能代替模型实跑；开发自测在仓外维护，不随 skill 分发。性能解释的进一步改进仍在待处理 issue 中，不能声称已完成。
 

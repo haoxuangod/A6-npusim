@@ -37,6 +37,8 @@ description: 经 CANN 包内 sim 加载任务与 bin，并输出周期和估计�
   run.sh、原始日志、退出记录
 ```
 
+仓库 `assets/tests/sim/` 下保存了一份已按此相对布局整理的原生 case 示例（warmup AIC 后 broadcast AIV，各 64 blocks），其 `case/` 可直接复制到本轮目录：只补 `sim`、模型库和该包配置，不另造启动器，字段与地址不改。示例本身没有数值 oracle，判定范围见其 README。
+
 冻结源文件和副本的SHA。按[配置确认](../configuration/SKILL.md)完成输入归一、环境适配，交付同一合同的独立`MODEL_CONFIG`、最终线程和来源收据；按[资源检查](../resources/SKILL.md)准备预算参数。只改确认项并读回override日志；主机线程数、AI core数、AIC/AIV核频率分别记录。不改SDK、原bin、用户原配置或原用例预期。
 
 ## 3. 执行该包的 sim

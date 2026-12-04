@@ -9,6 +9,7 @@
 - `assets/tests/sources/`：FA、分组 GEMM 和工具函数源码；`fa_all.py` 唯一适配是移除原测试数据的机器路径 fallback，要求显式 `FA_TEST_DATA_ROOT`。kernel、launcher、比较断言未改；其余两个文件保持原字节。
 - `assets/tests/data/fa_case3/`：8 份 FA 输入/梯度/golden 的小尺寸切片。
 - `assets/tests/provenance.json`：源码与数据来源、SHA-256、shape 及切片方式。
+- `assets/tests/sim/broadcast_to_AB_007_V121_AIV/`：sim 文件加载路径的两任务原生 case 及其 `provenance.json`，无源码与数值 oracle。
 
 ## 运行命令
 
@@ -54,6 +55,14 @@ GEMM 在另一个独立进程、新运行目录和缓存中执行相同流程，
 - 使用该入口既定的 `atol=rtol=0.001` 和有限值检查。
 
 此入口验证 Triton 计算与 CPU 参考值。原始文件中额外的 ACLNN 分组 matmul 对比仍保留在源码副本里，但本入口不调用它；不能把本入口通过写成 ACLNN 路径也验证通过。
+
+## sim 原生 case 用例
+
+`assets/tests/sim/broadcast_to_AB_007_V121_AIV/` 是 sim 文件加载路径（`CAMODEL_CALL_TYPE=1`）加载所需的完整 9 文件副本，不含源码、启动器或 golden。顺序为 warmup（AIC，task 0）后 broadcast_to（AIV，task 1），各 64 blocks；9 个 JSON/bin/数据文件按原字节保存，`case/` 即运行目录要用的那份。
+
+它的准备流程是 [sim 文件加载路径](../camodel/SKILL.md) 第 2 节，不是上面的 FA/GEMM 复制命令：新建 `A6_RUN`，准备同包 `sim`、模型库和该包配置后，把 `case/` 复制进 `$A6_RUN/`，再从该目录完成同一配置确认、资源检查和 `./sim` 执行。复制命令与判定细节见该资产 README。
+
+验收只到任务取到、两个 64-block 任务完成和 `sim` 自然退出；没有数值 oracle 和 `ast_output_array` 回读，数值未验证，不能写成算子结果正确或通用 `.o` 适配通过。该资产已实跑验证配置加载、两个任务完成与自然退出；不包含数值验证。
 
 ## 结果判定
 
