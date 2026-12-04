@@ -3,7 +3,7 @@ name: a6-triton-operators
 description: 经 npusim/cannsim 运行 Triton 算子并输出周期和估计耗时。
 ---
 
-# Triton 算子路径：npusim/cannsim
+# npusim/cannsim 程序运行路径
 
 先按实际安装选择 `npusim.main` 或 `cannsim.main`；下文代码用 `A6_SIM_MODULE` 表示已核实的入口。共用环境、脚本和资产仍在父级 skill 根目录，`A6_SKILL_DIR` 不变。
 

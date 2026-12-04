@@ -6,8 +6,8 @@
 
 文件夹和 GitHub 仓库名称为 `A6-npusim`，skill 内部标识为 `a6-npusim`。从 [SKILL.md](SKILL.md) 开始，按输入只选一条路径：
 
-- [Triton 算子](triton/SKILL.md)：Python/Triton 用例经实际安装的 `npusim.main` 或 `cannsim.main` 启动。
-- [CAMODEL 直跑](camodel/SKILL.md)：已有完整case可直接沿原流程；普通 `.o` 加原用例接口/输入可按 [原生 case JSON 规则与离线适配](references/camodel-case-json.md) 准备，再调用该包 `sim`；不是直接执行任意 raw bin，也不再包一层 record。
+- [npusim/cannsim 程序运行路径](triton/SKILL.md)：Python/Triton 用例经实际安装的 `npusim.main` 或 `cannsim.main` 启动。
+- [sim 文件加载路径](camodel/SKILL.md)：已有完整case可直接沿原流程；普通 `.o` 加原用例接口/输入可按 [原生 case JSON 规则与离线适配](references/camodel-case-json.md) 准备，再调用该包 `sim`；不是直接执行任意 raw bin，也不再包一层 record。
 
 | 目录 | 用途 |
 |---|---|
@@ -27,7 +27,7 @@
 
 实际模拟器流程面向 **Linux + bash**，依赖 `/proc`、Linux 共享库及目标包支持的主机架构。Windows 上可做文档和轻量静态检查，不代表 Windows 原生能运行这些模型。
 
-用户需自行合法取得并配置兼容的 CANN/模型、Python 环境及编译工具链：Triton 路径需要 torch、torch_npu、Triton Ascend、成套 `bishengir-compile`/`meta_op.*.bc`、hivmc 和 bisheng；直跑路径最终需要完整任务资产，可从原 `.o`、接口及输入按上述规则离线适配，不要求事先已有回放包。不要按机器目录名或包名推断兼容性。
+用户需自行合法取得并配置兼容的 CANN/模型、Python 环境及编译工具链：npusim/cannsim 程序运行路径需要 torch、torch_npu、Triton Ascend、成套 `bishengir-compile`/`meta_op.*.bc`、hivmc 和 bisheng；sim 文件加载路径最终需要完整任务资产，可从原 `.o`、接口及输入按上述规则离线适配，不要求事先已有回放包。不要按机器目录名或包名推断兼容性。
 
 首次使用，将 [environment.example.sh](config/environment.example.sh) 复制为本地配置，填写绝对路径。`*.local.sh` 已由该 skill 忽略，不能把实际机器路径配置提交到仓库。配置通过 shell source 执行，只加载可信内容：
 

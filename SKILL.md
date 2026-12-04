@@ -1,6 +1,6 @@
 ---
 name: a6-npusim
-description: A6 模拟器入口：选择 Triton 算子或 CAMODEL 回放并汇总性能。
+description: A6 模拟器入口：选择 npusim/cannsim 程序运行或 sim 文件加载并汇总性能。
 ---
 
 # A6-npusim 模拟器运行入口
@@ -9,10 +9,10 @@ description: A6 模拟器入口：选择 Triton 算子或 CAMODEL 回放并汇�
 
 | 子 skill | 适用输入 | 实际运行链 |
 |---|---|---|
-| [Triton 算子路径](triton/SKILL.md) | Python/Triton 用例、CPU 参考与运行时参数 | npusim/cannsim → 用户程序 → CANN runtime → CAMODEL |
-| [CAMODEL 直跑路径](camodel/SKILL.md) | 已有完整case，或 `.o` 加原接口/输入，经 [原生JSON规则与适配](references/camodel-case-json.md) 准备 | CANN 包内 sim → 加载任务与 bin → CAMODEL |
+| [npusim/cannsim 程序运行路径](triton/SKILL.md) | Python/Triton 用例、CPU 参考与运行时参数 | npusim/cannsim → 用户程序 → CANN runtime → CAMODEL |
+| [sim 文件加载路径](camodel/SKILL.md) | bin、匹配的任务/队列/拓扑配置和输入数据；也可由受支持的 `.o` 用例经 [原生JSON规则与适配](references/camodel-case-json.md) 生成 | CANN 包内 sim → 加载任务与 bin → CAMODEL |
 
-用户明确指定入口时沿该入口执行；否则根据已有输入选择。只有 Python 用例时不假装能直接回放 bin；缺 STC 不等于独立 CAMODEL 不可用。直跑不需要再包一层 npusim record。
+用户明确指定入口时沿该入口执行；否则根据已有输入选择。只有 Python 用例时不假装能直接回放 bin；缺 STC 不等于独立 CAMODEL 不可用。sim 文件加载路径不需要再包一层 npusim record。
 
 ## 启动前共用流程
 

@@ -1,9 +1,9 @@
 ---
 name: a6-camodel-replay
-description: 直接运行 CANN 包内 CAMODEL 并输出周期和估计耗时。
+description: 经 CANN 包内 sim 加载任务与 bin，并输出周期和估计耗时。
 ---
 
-# 直接运行 CANN 包内 CAMODEL（第二运行入口）
+# sim 文件加载路径
 
 这是 `npusim/cannsim → 用户程序 → 模型` 之外的另一个入口，不替代前者，也不另建模拟器。两种入口运行后都执行 [同一份性能汇总](../references/cycle-performance.md)：读取本次 SDK summary/DB，必要时离线解码原 trace，再用有效模型频率换算时间。
 
@@ -11,7 +11,7 @@ description: 直接运行 CANN 包内 CAMODEL 并输出周期和估计耗时。
 
 - 已有匹配当前模型的 bin、任务/队列/拓扑描述和数据，用户选择直接回放模型。
 - 只有普通 `.o` 和原用例接口/输入时，先按 [原生 case JSON 规则与离线适配](../references/camodel-case-json.md) 准备新case：可重定位ELF先用原工具链链接，支持的静态镜像由helper适配；不从`.o`猜数据或oracle。完成后继续下列同一配置、资源、执行和结果流程。
-- 只有 Triton Python、依赖 torch_npu 运行时生成参数和调度时，优先走 [Triton 子 skill](../triton/SKILL.md) 的 npusim/cannsim 入口；不能把 Python 文件或 raw bin 直接作为 `sim` 参数。
+- 只有 Triton Python、依赖 torch_npu 运行时生成参数和调度时，优先走 [npusim/cannsim 程序运行路径](../triton/SKILL.md) 的 npusim/cannsim 入口；不能把 Python 文件或 raw bin 直接作为 `sim` 参数。
 - 原脚本调用 `stc/devmem` 或设备接口，不等于独立 CAMODEL 启动器；缺 STC 仅阻断那个入口，不自动证明模型不能运行。
 
 ## 1. 发现模型和输入合同
@@ -68,7 +68,7 @@ python -B "$A6_SKILL_DIR/scripts/check_resources.py" \
 exec ./sim
 ```
 
-`CAMODEL_CALL_TYPE=1` 选择上述已确认的任务加载路径；不是所有模型版本的通用常量。由外层服务/监督器执行时应从一开始保存 stdout/stderr、开始/结束时间、模型返回码和锁收据，并沿用其串行队列/机器锁；本机独立运行时至少自行保存同等记录。不为直跑再造执行器或第二套调度。
+`CAMODEL_CALL_TYPE=1` 选择上述已确认的任务加载路径；不是所有模型版本的通用常量。由外层服务/监督器执行时应从一开始保存 stdout/stderr、开始/结束时间、模型返回码和锁收据，并沿用其串行队列/机器锁；本机独立运行时至少自行保存同等记录。不为 sim 文件加载路径再造执行器或第二套调度。
 
 保持与主入口相同的运行约束：不自动超时、停进程或重试；工具连接中断不等于模型退出。确认同一 attempt 的状态再接续，不重复启动。用户仅授权 npusim 运行时，不因这条入口存在就自行切换。
 
@@ -81,4 +81,4 @@ exec ./sim
 3. 将已完成的记录交同包 SDK 报告器/decoder，按 [共同 cycle 流程](../references/cycle-performance.md) 识别记录格式、核编号和 task/launch 边界，读取 `exec_time_ticks`，换算 `cycle / frequency_ghz / 1000` 微秒。
 4. 有 `done.start/tick` 记录时另列整任务跨度；控制台整芯片 cycle 只作对应范围的旁证，不当单 kernel latency。
 
-默认结果表必须注明 `入口=direct CAMODEL`；npusim/cannsim 路径则写对应入口。**同一套 cycle 单位、频率核对、任务隔离与时间公式适用于两条入口，不是 broadcast 专用方法。** 公用的是取数/换算合同，不是假设所有版本都产相同文件或可直接比较两次配置不同的运行。
+默认结果表必须注明 `入口=sim 文件加载`；npusim/cannsim 路径则写对应入口。**同一套 cycle 单位、频率核对、任务隔离与时间公式适用于两条入口，不是 broadcast 专用方法。** 公用的是取数/换算合同，不是假设所有版本都产相同文件或可直接比较两次配置不同的运行。

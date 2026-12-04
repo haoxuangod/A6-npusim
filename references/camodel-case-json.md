@@ -2,7 +2,7 @@
 
 适用于已核的 **dav_9201 STARS 文件加载路径**（`CAMODEL_CALL_TYPE=1`、`libstars_wrapper` 的 `STARS_TEST` 消费者），不是所有 CANN/芯片/模型版本的统一 schema。正常使用不需要重新反汇编：按下列字段与原用例合同填写，再由 helper 校验；只有目标加载器不同或超出覆盖范围时，才回到该包自己的格式/host 路线。
 
-已有完整且匹配的 case：保留原 top/queue/task、调度及数据，直接继续 [CAMODEL 子 skill](../camodel/SKILL.md)。不要为了使用 helper 把多任务 case 缩成单任务。
+已有完整且匹配的 case：保留原 top/queue/task、调度及数据，直接继续 [sim 文件加载路径](../camodel/SKILL.md)。不要为了使用 helper 把多任务 case 缩成单任务。
 
 ## 1. 普通 `.o` 需要什么
 
@@ -191,7 +191,7 @@ python -B "$A6_SKILL_DIR/scripts/prepare_camodel_case.py" \
 
 ## 5. 接回唯一运行流程与原校验
 
-适配成功后回到 [CAMODEL 子 skill第2步](../camodel/SKILL.md#2-在全新目录准备副本)：准备同包 `sim`/库/必要配置副本；照原 [配置确认](../configuration/SKILL.md) → [即时资源门](../resources/SKILL.md) → 现有sim命令运行。helper 不创建模型库、不设置线程、不查资源、不生成runner；它不能旁路任何启动门。
+适配成功后回到 [sim 文件加载路径第2步](../camodel/SKILL.md#2-在全新目录准备副本)：准备同包 `sim`/库/必要配置副本；照原 [配置确认](../configuration/SKILL.md) → [即时资源门](../resources/SKILL.md) → 现有sim命令运行。helper 不创建模型库、不设置线程、不查资源、不生成runner；它不能旁路任何启动门。
 
 ### 无启动核对JSON与CFG的优先级
 

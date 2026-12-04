@@ -4,8 +4,8 @@
 
 ## 适用的两个运行子 skill
 
-- [Triton 算子路径](../triton/SKILL.md)：正常经 npusim/cannsim 执行，优先读取本次归档中的 SDK summary/DB；缺少时按当前包的 `report --help` 对已落盘记录后处理，不再次 record。
-- [CAMODEL 直跑路径](../camodel/SKILL.md)：直接运行 CANN 包内 sim，读取独立 cwd 的模型配置、instr.bin 和任务完成日志，复用同包 SDK 离线 decoder/report，不嵌套 npusim record。
+- [npusim/cannsim 程序运行路径](../triton/SKILL.md)：正常经 npusim/cannsim 执行，优先读取本次归档中的 SDK summary/DB；缺少时按当前包的 `report --help` 对已落盘记录后处理，不再次 record。
+- [sim 文件加载路径](../camodel/SKILL.md)：直接运行 CANN 包内 sim，读取独立 cwd 的模型配置、instr.bin 和任务完成日志，复用同包 SDK 离线 decoder/report，不嵌套 npusim record。
 
 两个子 skill 都必须输出下述指令 cycle、模型配置和估计耗时；公用的是取数/换算方法，不是假设每个版本都产同名文件，也不是宣称未实跑的入口已通过。
 
@@ -13,7 +13,7 @@
 
 ## 运行前：确认日志保留方式
 
-npusim/cannsim 的归档不一定包含全部模型文本日志；先核本包的清理时点和实际路径。有官方保留开关时优先使用。若已核实 SDK 等待 USER_APP 结束后清理 `cwd/log`、`cwd/run_log` 及 `CAMODEL_LOG_PATH` 指向的模型日志，使用 [Triton 运行片段](../triton/SKILL.md) 的同步尾部：原 Python 自然退出后、USER_APP 返回前执行 `scripts/preserve_logs.py`。不能等 record 返回后才复制，也不使用后台抢拷、强退或修改 SDK。其他 SDK 路径/顺序不同须先核合同，不强套这三个源；CAMODEL 直跑不套此 npusim 包装。
+npusim/cannsim 的归档不一定包含全部模型文本日志；先核本包的清理时点和实际路径。有官方保留开关时优先使用。若已核实 SDK 等待 USER_APP 结束后清理 `cwd/log`、`cwd/run_log` 及 `CAMODEL_LOG_PATH` 指向的模型日志，使用 [npusim/cannsim 程序运行片段](../triton/SKILL.md) 的同步尾部：原 Python 自然退出后、USER_APP 返回前执行 `scripts/preserve_logs.py`。不能等 record 返回后才复制，也不使用后台抢拷、强退或修改 SDK。其他 SDK 路径/顺序不同须先核合同，不强套这三个源；sim 文件加载路径不套此 npusim 包装。
 
 `--output` 必须是本轮独占、尚不存在且在全部清理源之外的目录。helper 读取实际 USER_APP 的 cwd 和 `CAMODEL_LOG_PATH`，允许辅助目录为空，尽力复制已有日志后再判缺失/全空/不一致。失败保留部分副本与错误收据；目的地碰撞或无法创建时不写旧目录，错误收据输出到内层 stdout，外层仍须以非零状态/缺失收据判失败。
 
@@ -116,7 +116,7 @@ decode_to_db_file(Path(instr_bin), Path(new_db), arch=verified_arch,
 
 | 项目 | 本轮值 |
 |---|---|
-| 运行入口 | Triton（npusim/cannsim）或 CAMODEL 直跑，实际启动命令 |
+| 运行入口 | npusim/cannsim 程序运行路径或 sim 文件加载路径，实际启动命令 |
 | 数值/执行/退出判定 | 各自填写，不用 exit 0 代替数值 PASS |
 | 模型、模式与实际配置 | 模型身份、配置路径/SHA、有效主机线程、AIC/AIV 核频率及来源 |
 | 目标身份和范围 | kernel/task/launch、核范围、已完成 block，是否包含 warmup |

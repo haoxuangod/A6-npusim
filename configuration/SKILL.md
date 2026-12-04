@@ -84,6 +84,6 @@ export MODEL_CONFIG A6_FINAL_THREADS A6_EFFECTIVE_CPUS
 
 ## 4. 双入口交付与实际核验
 
-向[Triton](../triton/SKILL.md)或[直跑](../camodel/SKILL.md)交付同一`MODEL_CONFIG`绝对路径、SHA、`A6_FINAL_THREADS`及来源记录；消费者确实支持时设置`CAMODEL_CONFIG_PATH`。npusim当前runtime复制父环境也不代表模型必读该变量：仍核对本包实现、环境优先级、最终子进程配置路径和SHA，不把单独export当加载证明。不支持该变量的版本，必须先核实另一种隔离传参方式并改写入口相应传参，无法证明就暂停。
+向[npusim/cannsim 程序运行路径](../triton/SKILL.md)或[sim 文件加载路径](../camodel/SKILL.md)交付同一`MODEL_CONFIG`绝对路径、SHA、`A6_FINAL_THREADS`及来源记录；消费者确实支持时设置`CAMODEL_CONFIG_PATH`。npusim当前runtime复制父环境也不代表模型必读该变量：仍核对本包实现、环境优先级、最终子进程配置路径和SHA，不把单独export当加载证明。不支持该变量的版本，必须先核实另一种隔离传参方式并改写入口相应传参，无法证明就暂停。
 
 启动后按[共同性能流程](../references/cycle-performance.md)取本轮加载日志、`Override esl_top_thread_cnt`或该版等价证据、用户进程maps及模型SO哈希。结果必列：期望/最终/实际值、源/副本SHA、来源与是否匹配。只有export4却日志32时报告未生效，不标成功、不为补证据重跑。关键字段加载证据缺失时为未知，不用“配置文件已写好”代替验证。
