@@ -10,6 +10,7 @@ description: 直接运行 CANN 包内 CAMODEL 并输出周期和估计耗时。
 ## 何时选这条入口
 
 - 已有匹配当前模型的 bin、任务/队列/拓扑描述和数据，用户选择直接回放模型。
+- 只有普通 `.o` 和原用例接口/输入时，先按 [原生 case JSON 规则与离线适配](../references/camodel-case-json.md) 准备新case：可重定位ELF先用原工具链链接，支持的静态镜像由helper适配；不从`.o`猜数据或oracle。完成后继续下列同一配置、资源、执行和结果流程。
 - 只有 Triton Python、依赖 torch_npu 运行时生成参数和调度时，优先走 [Triton 子 skill](../triton/SKILL.md) 的 npusim/cannsim 入口；不能把 Python 文件或 raw bin 直接作为 `sim` 参数。
 - 原脚本调用 `stc/devmem` 或设备接口，不等于独立 CAMODEL 启动器；缺 STC 仅阻断那个入口，不自动证明模型不能运行。
 
