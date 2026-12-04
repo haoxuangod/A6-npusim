@@ -16,13 +16,12 @@
 | `config/` | 可复制的环境配置模板；不存机器专属配置 |
 | `scripts/` | 环境加载、模型配置、资源检查、日志保全和 case 离线适配工具 |
 | `assets/` | 真实模型用例、输入及 golden 数据；`assets/tests/` 保持原相对布局和来源记录 |
-| `tests/` | skill 工具与文档接线的轻量回归，不是模型用例 |
 | `references/` | 环境、日志、周期分析、case 格式和准入规则 |
 | [references/experiences](references/experiences/launch_cpp_multi_case_session.md) | 通用经验参考，不是默认运行步骤 |
 | [references/issues](references/issues/0001%20明确cycle统计范围与耗时换算条件.md) | 待处理建议，不代表已实现能力 |
 | [history](history/README.md) | 已退出主流程的历史问题与规避方法 |
 
-四个子 skill 分别承载配置确认、资源检查和两条运行路径；共享工具只放 `scripts/`，解释性材料归 `references/`。运行目录、日志、生成的 case、评审报告和验收证据放仓库外，不混入上述源码目录。
+四个子 skill 分别承载配置确认、资源检查和两条运行路径；共享工具只放 `scripts/`，解释性材料归 `references/`。开发自测、运行目录、日志、生成的 case、评审报告和验收证据放仓库外，不混入上述源码目录。
 
 两条入口共用环境与资产，结束后分别核对数值、执行、退出状态，并执行同一套日志及 cycle 汇总。会话复用文档仅说明评估方法，不是现成的自动批量入口。
 
@@ -44,18 +43,13 @@ source /path/to/A6-npusim/scripts/activate.sh \
 
 加载器只检查路径、加载环境和导出变量，不安装软件、不初始化设备、不写模型配置。`A6_MODEL_THREADS`默认留空：先读模型默认，再自动环境适配；非空只是有来源的期望输入，不证明模型采用。两入口先完成[配置确认](configuration/SKILL.md)，再执行[资源检查](resources/SKILL.md)（任务由服务管理时在其执行槽内，本机独立运行时直接用本机容量）；显式不适配须用户选择，资源不足仍不启动。缺省资源阈值是明确标注的保守启动策略，不是硬件极限或实测性能结论。需要上下文复用时，按[源码修复与原生编译](references/environment.md#triton-native-context)处理所用 Triton，不注入外置库。完整变量说明见[环境文档](references/environment.md)。
 
-## 验证范围
+## 功能验证
 
-静态审查、哈希一致、YAML/JSON 解析、shell 语法或以下轻量回归通过，都不证明 CANN 兼容、模型实际运行、数值正确、收尾正常或性能有效：
+实际功能用例是 `assets/vector_add.py` 和 `assets/tests/` 下的 FA、分组 GEMM；后者包含运行入口、算子源码、输入及 golden 数据。按 [CV 用例](references/cv-cases.md) 的完整流程准备环境、配置、资源与独立运行目录，再运行和比较结果，不直接对源码目录批量收集执行。
 
-```bash
-# 在 A6-npusim 仓库根目录执行。
-python -B -m unittest discover -s tests -v
-```
+数值结果、自然退出、配置生效和性能证据分别验收。静态审查、哈希检查或工具开发自测通过，都不能代替模型实跑；开发自测在仓外维护，不随 skill 分发。性能解释的进一步改进仍在待处理 issue 中，不能声称已完成。
 
-回归只检查FA数据路径、严格配置副本、合成资源样本、失败短路、入口引用及合成ELF/原生case离线适配，不导入torch/Triton、不加载`.pt`、不运行模型。Linux/WSL采样helper为一次性缺省门，不是新调度器；受限cgroup/affinity交现有服务，不支持时拒绝。实际模型验收与fresh-agent行为验证须在目标环境独立执行；静态检查和历史记录不能作为当前实跑通过证明。
-
-随附 vector_add、FA、分组 GEMM 的参数和比较规则见 [CV 用例](references/cv-cases.md)。数值通过与自然退出分开验收；性能解释的进一步改进仍在待处理 issue 中，不能声称已完成。
+Linux/WSL采样helper为一次性缺省门，不是新调度器；受限cgroup/affinity交现有服务，不支持时拒绝。实际模型验收与fresh-agent行为验证须在目标环境独立执行；静态检查和历史记录不能作为当前实跑通过证明。
 
 ## 贡献与准入
 
