@@ -1,0 +1,8 @@
+{
+  "chip0": {
+    "die0": {
+      "case_path": "./case/payload/",
+      "sq_file": "op_top.json"
+    }
+  }
+}

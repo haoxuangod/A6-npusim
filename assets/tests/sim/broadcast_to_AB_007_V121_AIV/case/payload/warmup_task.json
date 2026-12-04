@@ -1,0 +1,30 @@
+{
+  "sqe_type": "AIC",
+  "block_dim": 64,
+  "mix": 0,
+  "die_friendly": 1,
+  "stack_phy_base": "0x9070000000",
+  "hbm_para_addr": "0x90b0000000",
+  "schm": 0,
+  "ratio": 0,
+  "aic_icache_prefetch_cnt": 0,
+  "aiv_icache_prefetch_cnt": 0,
+  "aic_dcache_prefetch_cnt": 1,
+  "aiv_dcache_prefetch_cnt": 1,
+  "group_dim": 2,
+  "group_slice": 32,
+  "loose": 1,
+  "pi_mix": 0,
+  "input_para_array": [
+    {
+      "addr": "0x90c0000000",
+      "para_offset": 0,
+      "para_type": 0,
+      "size": 256
+    }
+  ],
+  "BIN": {
+    "addr": "0x9090000000",
+    "name": "warmup.bin"
+  }
+}

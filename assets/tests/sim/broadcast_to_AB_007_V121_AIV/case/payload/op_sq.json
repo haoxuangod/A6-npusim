@@ -1,0 +1,15 @@
+{
+  "name": "pointer_sq",
+  "tasks": [
+    {
+      "id": 0,
+      "name": "warmup",
+      "sqe_type": "AIC"
+    },
+    {
+      "id": 1,
+      "name": "op",
+      "sqe_type": "AIV"
+    }
+  ]
+}

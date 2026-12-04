@@ -1,0 +1,86 @@
+{
+  "asset": "assets/tests/sim/broadcast_to_AB_007_V121_AIV",
+  "entry": "sim file-load path, CAMODEL_CALL_TYPE=1, dav_9201 STARS consumer",
+  "source": {
+    "label": "historical-asset/nddma/broadcast_to_AB_007_V121_AIV",
+    "note": "Label relative to the historical asset collection; not a current repository path, resolvable download, or redistribution authorization.",
+    "conversion": [
+      "Four TOML task/queue tables serialized to JSON without changing fields, values or types",
+      "Single-line legacy top.toml encoded as top.json chip0.die0; only the relative case path was set"
+    ]
+  },
+  "case_contract": {
+    "task_order": [
+      "warmup (AIC, sq id 0)",
+      "op (AIV, sq id 1)"
+    ],
+    "block_dim": 64,
+    "mix": 0,
+    "field_values_unchanged": true,
+    "readback": "none; no ast_output_array entry",
+    "numeric_oracle": false,
+    "verified_by_runtime": true,
+    "runtime_validation_scope": "configuration loading, ordered 64+64 block completion and natural exit only; numerical results not verified"
+  },
+  "files": [
+    {
+      "path": "case/top.json",
+      "bytes": 109,
+      "sha256": "7627ccea68fa82db33ad043a24e8959145df8b4bd8fc7d27d953f8fb8319cf81",
+      "serialized_from": "top.toml",
+      "serialized_from_sha256": "7b4b74853ba7917522deb995459a7cf63bba4515026873548ae37e608fb463c2"
+    },
+    {
+      "path": "case/payload/op_top.json",
+      "bytes": 195,
+      "sha256": "bb7e6ce317448a3a1a1183060598cbf0516c58acb3988a5cd03cdafbfafd25a2",
+      "serialized_from": "op_top.toml",
+      "serialized_from_sha256": "dcf057b1a0653f09146d292f0926094d6941de7d3253e4dd31aa4665b86ae129"
+    },
+    {
+      "path": "case/payload/op_sq.json",
+      "bytes": 191,
+      "sha256": "d18c3745f487da3f0bdd2dbbc9dfa80b8a40e74cb6dbe1b21bcd3cff7631ffa7",
+      "serialized_from": "op_sq.toml",
+      "serialized_from_sha256": "a34717c68099f6bca72dfaa7b6890f4669ce7cf5ff75c5ccb908f737b4095c10"
+    },
+    {
+      "path": "case/payload/op_task.json",
+      "bytes": 1211,
+      "sha256": "614336bed3f1402f52afcae28c4e5383c117a03bbe2abced4d2352eb2a707584",
+      "serialized_from": "op_task.toml",
+      "serialized_from_sha256": "684e5880346354703c1385306754ac3f73e05a1dc0cc3b2fa8d02f799450baa5"
+    },
+    {
+      "path": "case/payload/warmup_task.json",
+      "bytes": 573,
+      "sha256": "57925ef706c8af00f03cc36b1c6e7fc6d9d0afbbc1e0c03bcd6b2d9e13d37d28",
+      "serialized_from": "warmup_task.toml",
+      "serialized_from_sha256": "29471a1aa13d03f9988ec07be8eae874e291f046e82910685749f4d354bc3555"
+    },
+    {
+      "path": "case/payload/warmup.bin",
+      "bytes": 316,
+      "sha256": "465044ab46c2d9c1c549fcc3593b474ebe3a608acbad8e91ec42390a7b21ceaa",
+      "source_bytes_unchanged": true
+    },
+    {
+      "path": "case/payload/dyn_op_broadcast_to_AB_007_V121_AIV.bin",
+      "bytes": 22840,
+      "sha256": "8a86a5952645a4d9eadbfd2ad0350bf96bafe20e66e9f244a31f3dcc3bf4b609",
+      "source_bytes_unchanged": true
+    },
+    {
+      "path": "case/payload/data/broadcast_to_AB_007_V121_AIV_dyn_input_1.bin",
+      "bytes": 8,
+      "sha256": "c9b36f681b53a5dc85674bc4617fae912f1405cd0d2a11721e4d9c1c29ea2983",
+      "source_bytes_unchanged": true
+    },
+    {
+      "path": "case/payload/data/broadcast_to_AB_007_V121_AIV_dyn_tiling_data.bin",
+      "bytes": 688,
+      "sha256": "514690b6be3ea342e08eaac7043abc5d3495d772dea4b02be56dcbe6d73beecf",
+      "source_bytes_unchanged": true
+    }
+  ]
+}

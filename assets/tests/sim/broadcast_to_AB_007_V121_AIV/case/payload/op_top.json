@@ -1,0 +1,12 @@
+{
+  "name": "sq_top",
+  "sq_ns_swap_buffer_addr": "0x9000000040",
+  "cq_base_addr": "0x9000010a00",
+  "sq_base_addr": "0x9000000600",
+  "sq": [
+    {
+      "name": "op",
+      "id": 0
+    }
+  ]
+}
