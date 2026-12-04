@@ -13,13 +13,16 @@
 |---|---|
 | [configuration](configuration/SKILL.md) | 三类输入归一、环境适配与最终配置交付 |
 | [resources](resources/SKILL.md) | 紧贴启动的即时资源门（服务管理时在其槽内），拒绝时不启动 |
-| `config/`、`scripts/` | 环境模板/加载器、严格JSON副本及一次性资源检查helper |
-| `assets/` | 连通性、FA 与分组 GEMM 用例及来源记录 |
-| `references/` | 环境、日志、周期分析和准入规则 |
-| [history](history/README.md) | 历史问题参考，不是默认运行步骤 |
-| [experiences](experiences/launch_cpp_multi_case_session.md) | 会话复用的通用方法与边界 |
-| [issues](issues/0001%20明确cycle统计范围与耗时换算条件.md) | 待处理建议，记录不代表已经实现 |
-| [tests](tests/test_portable_fa_data_path.py) | 不导入设备依赖的轻量回归 |
+| `config/` | 可复制的环境配置模板；不存机器专属配置 |
+| `scripts/` | 环境加载、模型配置、资源检查、日志保全和 case 离线适配工具 |
+| `assets/` | 真实模型用例、输入及 golden 数据；`assets/tests/` 保持原相对布局和来源记录 |
+| `tests/` | skill 工具与文档接线的轻量回归，不是模型用例 |
+| `references/` | 环境、日志、周期分析、case 格式和准入规则 |
+| [references/experiences](references/experiences/launch_cpp_multi_case_session.md) | 通用经验参考，不是默认运行步骤 |
+| [references/issues](references/issues/0001%20明确cycle统计范围与耗时换算条件.md) | 待处理建议，不代表已实现能力 |
+| [history](history/README.md) | 已退出主流程的历史问题与规避方法 |
+
+四个子 skill 分别承载配置确认、资源检查和两条运行路径；共享工具只放 `scripts/`，解释性材料归 `references/`。运行目录、日志、生成的 case、评审报告和验收证据放仓库外，不混入上述源码目录。
 
 两条入口共用环境与资产，结束后分别核对数值、执行、退出状态，并执行同一套日志及 cycle 汇总。会话复用文档仅说明评估方法，不是现成的自动批量入口。
 
