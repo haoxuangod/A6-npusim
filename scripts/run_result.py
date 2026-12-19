@@ -1,7 +1,10 @@
-"""Read a single frozen attempt. No imports from the SDK or user application."""
+"""Read a single frozen attempt. Only load the offline SDK decoder for a bound trace."""
 import hashlib
 import json
 import math
+import os
+import subprocess
+import sys
 import re
 from datetime import datetime
 from pathlib import Path
@@ -318,35 +321,293 @@ def exits(e, route, raw):
                 status='FAILED' if failed else 'PASSED' if complete else 'INCOMPLETE'), gate
 
 
-def environment(e, raw, cwd):
-    info = e.obj('launch-environment.json')
-    env = info.get('env', {})
+def environment(e, raw):
     config = e.obj('configuration/model.json')
     sha = e.files.get('configuration/model.json')
-    path = env.get('CAMODEL_CONFIG_PATH')
     threads = config.get('sysconf', {}).get('esl_top_thread_cnt')
-    if info:
-        require(cwd and path == str(Path(cwd).parent / 'configuration/model.json')
-                and sha and sha == info['config_sha256'] and type(threads) is int
-                and threads > 0 and str(threads) == env['A6_MODEL_THREADS'], '运行配置冲突')
     stamp = e.read('model-config.sha256')
     if stamp:
         require(sha == stamp.split()[0], '配置 SHA 冲突')
-    return dict(soc=env.get('ESL_SOC_VERSION'), mode=env.get('CAMODEL_SIM_TYPE'),
-                model_libraries=raw.get('model_libraries'), config_path=path,
+    return dict(soc=None, mode=None, record_soc=None, arch=None,
+                model_libraries=raw.get('model_libraries'), config_path=None,
                 config_sha256=sha, configured_threads=threads, effective_threads=None)
 
 
-def performance(e, run, raw):
+def unique(values, label):
+    require(all(isinstance(x, str) and re.fullmatch(r'[\w.-]+', x) for x in values)
+            and len(set(values)) <= 1, label + ' 无效或冲突')
+    return next(iter(values), None)
+
+
+def identity(e, run, env, root, text, archive):
+    info = e.obj('launch-environment.json')
+    launch = info.get('env', {})
+    if info:
+        path = launch['CAMODEL_CONFIG_PATH']
+        original = Path(path).parent.parent
+        cwd = run['cwd'] or (str(original) if run['route'] == 'sim' else None)
+        saved = Path(info.get('cwd', cwd or original))
+        require(saved.is_relative_to(original) and '..' not in saved.parts, '启动 cwd 冲突')
+        require(original.is_absolute() and '..' not in original.parts and original.name == e.root.name
+                and (not root or str(original) == root) and path == str(original / 'configuration/model.json')
+                and (not cwd or Path(cwd).is_relative_to(original))
+                and info.get('route', run['route']) == run['route']
+                and (not cwd or info.get('cwd', cwd) == cwd)
+                and env['config_sha256'] and env['config_sha256'] == info['config_sha256']
+                and type(env['configured_threads']) is int and env['configured_threads'] > 0
+                and str(env['configured_threads']) == launch['A6_MODEL_THREADS'], '启动身份或配置冲突')
+        env['config_path'] = path
+    versions = [launch['ESL_SOC_VERSION']] if 'ESL_SOC_VERSION' in launch else []
+    modes = [launch['CAMODEL_SIM_TYPE']] if 'CAMODEL_SIM_TYPE' in launch else []
+    records = [launch['A6_SIM_SOC']] if 'A6_SIM_SOC' in launch and run['route'] == 'npusim' else []
+    if archive:
+        record = e.obj(archive + '/record/.soc-version')
+        if record:
+            require(type(record.get('schema_version')) is int and record['schema_version'] == 1,
+                    '记录型号版本无效')
+            records.append(record['soc_version'])
+        records.extend(re.findall(r'(?m)^(?:\[1/3\] Preflight .* SoC=|[ \t]+soc[ \t]+)(\S+)[ \t]*$',
+                                  e.read('run.log') or ''))
+    versions.extend(re.findall(r'(?m)^\[DRVSTUB_LOG\].*halGetSocVersion.*soc_version:(\S+)', text))
+    wrappers = re.findall(r'(?m)^\[CORE_WRAPPER\].*CoreWrapper \[DvcCore\d+\] init, mode=(\w+)(.*)$', text)
+    modes.extend(mode for mode, _ in wrappers)
+    env['arch'] = unique([a.lower() for _, tail in wrappers
+                          for a in re.findall(r'david(V\d+)(?=_|\.)', tail)], '架构')
+    record = unique(records, 'record SoC')
+    soc = unique(versions, '运行 SoC')
+    mode = unique(modes, '模式')
+    require(mode in (None, 'CA', 'PV'), '模式无效')
+    require(not record or not soc or record == soc or (record, soc) == ('Ascend960', 'Ascend960DT_968B7'),
+            '记录与驱动型号冲突')
+    env.update(record_soc=record, soc=soc or record, mode=mode)
+    env['reason'] = '；'.join('缺同轮' + k + '证据' for k in ('soc', 'mode') if not env[k]) or None
+    env['soc_source'] = ('halGetSocVersion' if len(versions) > int('ESL_SOC_VERSION' in launch)
+                         else 'ESL_SOC_VERSION' if soc else 'record' if record else None)
+    env['mode_source'] = 'CoreWrapper' if wrappers else 'CAMODEL_SIM_TYPE' if mode else None
+
+
+def copied_sim_model(e, env, root):
+    # Frozen supervisor receipts are copied verbatim under the run. Never
+    # follow a path from a receipt to read outside this run or the chosen SDK.
+    prefix = 'supervisor-evidence/'
+    plan = e.obj('manifest.json')
+    original = Path(plan['root'])
+    prep = e.obj('prepare.json')
+    config = str(original / 'configuration/model.json')
+    require(original.is_absolute() and original.name == e.root.name and '..' not in original.parts
+            and config == env['config_path'] == prep['config_path']
+            and env['config_sha256'] == plan['configuration_sha256'] == prep['config_sha256']
+            and env['effective_threads'] == prep['final_threads'] == env['configured_threads']
+            and e.read('prepare.rc') == '0', 'sim 配置冲突')
+    live = e.obj(prefix + 'live.json')
+    libs = parse(e.read(prefix + 'libraries.json'))
+    terminal = e.obj(prefix + 'terminal.json')
+    require(live['cwd'] == str(original) and live['exe'] == str(original / 'sim')
+            and type(live['pid']) is int and live['pid'] > 0 and str(live['pid']) == e.read('model.pid')
+            and type(libs) is list and all(type(p) is str for p in libs) and len(libs) == len(set(libs))
+            and terminal['phase'] == 'accepted' and terminal['started'] is True
+            and terminal['returncode'] == 0 and e.read('exitcode') == '0', 'sim 进程冲突')
+    freeze = e.obj(prefix + 'freeze.json')
+    require(e.obj(prefix + 'owner.json')['freeze'] == e.files[prefix + 'freeze.json'], '冻结清单冲突')
+    source = Path(prep['source_path'])
+    rel = source.relative_to(root)
+    require(re.fullmatch(r'[\w-]+/simulator/[\w-]+/camodel/camodel_v\d+\.json', str(rel))
+            and source.stem == 'camodel_' + env['arch'], 'sim SDK 路径冲突')
+    frozen = freeze['sources']['model']
+    loaded = set()
+    for path in libs:
+        name = Path(path).name
+        require(name.endswith('.so') and name not in loaded, 'sim 加载库列表冲突')
+        if name in frozen or name in freeze['copy'] or (source.parent / name).exists():
+            require(path == str(original / name), 'sim 加载路径冲突')
+            loaded.add(name)
+        else:
+            # Non-model SDK dependencies (e.g. lib64/libc_sec.so) are not copies.
+            dependency = root / rel.parts[0] / 'lib64' / name
+            require(path == str(dependency) and dependency.resolve(strict=True).is_relative_to(root)
+                    and dependency.is_file(), 'sim 外部库路径冲突')
+    require('libCuberWrapper.so' in loaded, 'sim 缺加载模型')
+    for name in ('sim', source.name, *sorted(loaded)):
+        model = (source.parent / name).resolve(strict=True)
+        require(model.is_relative_to(root) and model.is_file(), 'sim SDK 文件越界')
+        require(file_digest(model) == e.read(name, binary=True) == freeze['copy'][name]
+                == frozen[name], 'sim 副本冲突')
+    require(e.files[source.name] == prep['source_sha256'], 'sim 模板冲突')
+    return source.parent.resolve(strict=True), {str(original / name): name for name in loaded}
+
+
+def file_digest(model):
+    digest = hashlib.sha256()
+    with model.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1048576), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def bound_decoder(e, env, copied_sim):
+    # Only the operator selects code. Evidence supplies constraints, not import paths.
+    selected = Path(os.environ.get('A6_REPORT_SDK_ROOT', ''))
+    if not selected.is_absolute():
+        return None
+    root = selected.resolve(strict=True)
+    decoder = root / 'python/site-packages/npusim/prof_demo/instr_decoder.py'
+    if (root == Path('/') or root.is_relative_to(e.root) or e.root.is_relative_to(root)
+            or decoder.resolve(strict=True) != decoder or not decoder.is_file()):
+        return None
+    maps = e.read('live-maps.txt')
+    stamps = e.read('model-source.sha256')
+    libraries = env.get('model_libraries')
+    supervisor = e.root / 'supervisor-evidence'
+    supervised = supervisor.exists() or supervisor.is_symlink()
+    if supervised:
+        require(copied_sim, '监督收据与入口冲突')
+        directory, original_paths = copied_sim_model(e, env, root)
+        copied = set(original_paths.values())
+        if maps is None and stamps is None and libraries is None:
+            return decoder
+
+    # Every present source constrains the same model, even when another
+    # source would independently suffice to authorize the decoder.
+    paths = set(re.findall(r'(?m)^[0-9a-f]+-[0-9a-f]+ \S+ \S+ \S+ \d+ +(/.*)$', maps or ''))
+    hashes = []
+    for line in (stamps or '').splitlines():
+        match = re.fullmatch(r'([a-f0-9]{64})  (/.*)', line)
+        require(match, '模型 SHA 格式冲突')
+        hashes.append((match[2], match[1]))
+    wrapper = 'libCuberWrapper.so'
+    reported = list(libraries.items()) if libraries is not None else []
+    for present, names in ((maps, paths), (stamps, [p for p, _ in hashes]),
+                           (libraries, [p for p, _ in reported])):
+        if present is not None and not any(p.endswith('/' + wrapper) for p in names):
+            return None
+    if not reported and not (paths and hashes):
+        return None
+    hashes.extend(reported)
+    stamped = {p for p, _ in hashes}
+    candidates = paths | stamped
+    if not supervised:
+        anchor = next(Path(p) for p in candidates if p.endswith('/' + wrapper))
+        require(re.fullmatch(r'[\w-]+/simulator/[\w-]+/camodel/libCuberWrapper\.so',
+                             str(anchor.relative_to(root))), '模型锚点越界')
+        directory = anchor.parent.resolve(strict=True)
+    require(directory.is_relative_to(root), '模型路径越界')
+    names = {p.name for p in directory.glob('*.so')}
+    for p in candidates:
+        path = Path(p)
+        if copied_sim and p in paths and p.endswith(' (deleted)'):
+            require(Path(p.removesuffix(' (deleted)')).name not in names, 'sim 模型库映射已删除')
+        # Only maps may refer to the already hash-verified original copies.
+        # Compare raw strings: do not normalize aliases or open historical paths.
+        if supervised and p in paths and p in original_paths and p not in stamped:
+            continue
+        if path.name not in names and p not in stamped and '/camodel/' not in p:
+            continue
+        rel = path.relative_to(root)
+        require(re.fullmatch(r'[\w-]+/simulator/[\w-]+/camodel/[\w.-]+', str(rel))
+                and path.parent.resolve(strict=True) == directory
+                and path.resolve(strict=True).is_relative_to(root) and path.is_file(), '模型路径冲突')
+        if supervised and (p in paths or p in (libraries or {})) and path.name.endswith('.so'):
+            require(path.name in copied, '监督与 maps 加载库冲突')
+    digests = {}
+    for path, expected in hashes:
+        model = Path(path).resolve(strict=True)
+        if model not in digests:
+            digests[model] = file_digest(model)
+        if expected != digests[model]:
+            return None
+    return decoder
+
+
+def decode_window(e, name, cores, env):
+    try:
+        decoder = bound_decoder(e, env, name == "instr.bin")
+    except (OSError, ValueError, RuntimeError, AttributeError, KeyError, TypeError):
+        decoder = None
+    if not decoder:
+        return dict(reason='instr.bin 未绑定可信本机 SDK 与本轮加载模型路径及 SHA256')
+    cmd = [sys.executable, '-ISB', str(Path(__file__).with_name('decode_window.py')),
+           str(decoder), str(e.root / name), str(cores), env['arch']]
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=180, env={}, check=False)
+    except subprocess.TimeoutExpired:
+        return dict(reason='instr.bin 离线解码超时 180 s')
+    if proc.returncode:
+        return dict(reason='instr.bin 离线解码失败或超出 CPU/内存限制')
+    return parse(proc.stdout)
+
+
+def terminal_evidence(run):
+    direct = run['route'] == 'CAModel' and 'app-exitcode' in run['exit_codes']
+    return run['started'] and (direct or 'exitcode' in run['exit_codes'])
+
+
+def trace_window(e, run, env, archive, result):
+    route = run['route']
+    if route == 'npusim':
+        if not archive:
+            result['reason'] = '缺本轮保全收据与外层归档引用，不能绑定 instr.bin'
+            return
+        names = [archive + '/record/instr.bin']
+    elif route == 'sim':
+        names = ['instr.bin']
+    else:
+        names = ['work/instr.bin']
+        if run['cwd']:
+            cwd = Path(run['cwd'])
+            base = next(x for x in cwd.parents if x.name == e.root.name)
+            names.append(str(cwd.relative_to(base) / 'instr.bin'))
+    found = [n for n in dict.fromkeys(names) if e.read(n, binary=True)]
+    require(len(found) <= 1, '多个 instr.bin 来源')
+    if not found:
+        result['reason'] = '无绑定的 instr.bin、摘要或性能收据'
+        return
+    name, = found
+    result['source'] = name
+    if not terminal_evidence(run):
+        result['reason'] = 'instr.bin 缺启动或终态证据'
+        return
+    if env['mode'] != 'CA' or not env['arch']:
+        result['reason'] = 'instr.bin 缺 CA 模式或架构证明（PV 不估时）'
+        return
+    directory = e.root / ('preserved/log_ca' if archive else 'log_ca')
+    ids = set()
+    for file in directory.glob('core*.instr_log.dump'):
+        match = re.fullmatch(r'core(\d+)\.(?:cube|vec)core\d+\.instr_log\.dump', file.name)
+        if match:
+            e.read(str(file.relative_to(e.root)), binary=True)
+            ids.add(int(match[1]))
+    if not ids or ids != set(range(len(ids))):
+        result['reason'] = 'instr.bin 缺连续核日志，不能确认 max_cores'
+        return
+    try:
+        window = decode_window(e, name, len(ids), env)
+    except ImportError:
+        result['reason'] = 'instr.bin 同包 npusim.prof_demo decoder 不可用'
+    except Exception as exc:
+        # SDK diagnostics may include raw trace text. Do not echo it into the report.
+        result['reason'] = 'instr.bin 离线解码或区间校验失败：' + type(exc).__name__
+    else:
+        result.update(window)
+
+
+def performance(e, run, raw, env, archive):
     p = e.obj('performance.json')
     summary = e.obj('summary.json')
     result = dict(status='MISSING', kernels=[], ticks=None, cycles=None,
                   frequency_ghz=None, estimated_us=None, reason='未取得可绑定的性能记录')
     if not p and not summary:
+        trace_window(e, run, env, archive, result)
         return result
     require(run['started'] and not (p and summary), '未启动或性能来源不唯一')
-    trace = e.read('work/instr.bin', binary=True)
-    require(trace and (e.root / 'work/instr.bin').stat().st_size > 0, '缺少 trace')
+    name = 'work/instr.bin'
+    if summary:
+        native = archive + '/record/instr.bin' if archive else 'instr.bin' if run['route'] == 'sim' else name
+        if native != name and e.read(native, binary=True):
+            require(not e.read(name, binary=True), '摘要 trace 不唯一')
+            name = native
+    trace = e.read(name, binary=True)
+    require(trace and (e.root / name).stat().st_size > 0, '缺少 trace')
     if summary:
         require(summary.get('instr_sha256', trace) == trace, '摘要 trace 冲突')
         # The SDK summary is not an independent launch map or clock-domain receipt.
@@ -358,6 +619,11 @@ def performance(e, run, raw):
                       reported_clocks=ticks, unmatched=summary.get('unmatched'),
                       reject=summary.get('reject'),
                       reason='缺少独立 CA 目标 launch、完整配对或实际时钟域证明')
+        trace_window(e, run, env, archive, result)
+        if result['ticks'] is not None:
+            result['summary_conflict'] = ticks != result['ticks']
+            if result['summary_conflict']:
+                result['reason'] = '摘要计数与复算窗口冲突；' + result['reason']
         return result
     require(p['status'] == 'PARTIAL' and run['cwd'], '不是部分区间或无运行身份')
     root = Path(run['cwd']).parent
@@ -389,6 +655,9 @@ def performance(e, run, raw):
     require(all(type(x) is int and x >= 0 for x in (start, stop, span, info['exec_time_ticks']))
             and stop - start == span == info['exec_time_ticks'] and span > 0
             and all(type(x) is int and x >= 0 for x in counts.values()), '区间或配对统计冲突')
+    if not terminal_evidence(run):
+        result['reason'] = '性能收据缺本轮终态退出码'
+        return result
     result.update(status='PARTIAL', scope='matched_instruction_window', ticks=span,
                   start_tick=start, end_tick=stop, pairing=counts,
                   reason='仅全记录匹配区间，未证实独立 kernel 边界和频率')
@@ -427,6 +696,7 @@ def bind(e, run, raw, check, env):
     status = e.obj('status.json')
     root = None
     ready = False
+    archive_name = None
     if route == 'sim':
         root = status.get('root') or e.obj('manifest.json').get('root')
         text, errors = e.read('model.stdout.log'), e.read('model.stderr.log')
@@ -450,7 +720,29 @@ def bind(e, run, raw, check, env):
                     and all(receipt['sources'][k] == str(Path(cwd) / k) for k in ('log', 'run_log')),
                     '归档与保全来源不一致')
             text = e.read(f'profile/{archive.name}/npusim.log')
-            ready = str(archive) in outer
+            # Check every destination, even when the line cannot prove success.
+            targets = re.findall(r'(?m)^[ \t]*archive[ \t]+(.+)$', outer)
+            ready = bool(targets) or outer.strip() == str(archive)  # entire legacy receipt only
+            info = r'\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?\] \[INFO\]'
+            for line in outer.splitlines():
+                line = line.strip()
+                if re.fullmatch(r'/.+/profile/[^/]+', line):
+                    targets.append(line)
+                record = re.search(r'\bArchived\s+(\d+)\s+\*instr\.bin file\(s\) to (.+)/record$', line)
+                if record:
+                    targets.append(record[2])
+                    prefix = line[:record.start()].strip()
+                    if (re.fullmatch(r'[1-9][0-9]*', record[1])
+                            and (not prefix or re.fullmatch(info, prefix))):
+                        ready = True
+                location = re.search(r'\blog_ca under (.+)/record$', line)
+                if location:
+                    targets.append(location[1])
+            logs = re.findall(r'(?m)^[ \t]*log[ \t]+(/.+/npusim\.log)$', outer)
+            require(all(t.strip() == str(archive) for t in targets)
+                    and all(t == str(archive / 'npusim.log') for t in logs), '归档引用冲突')
+            if ready:
+                archive_name = f'profile/{archive.name}'
             logged = [parse(l.split(' ', 1)[1]) for l in (text or '').splitlines()
                       if l.startswith('RETENTION_RECEIPT ')]
             if logged:
@@ -466,6 +758,7 @@ def bind(e, run, raw, check, env):
                          if (r.get('result') or {}).get('operator')}
                 require(len(names) <= 1, '监督器日志身份冲突')
                 if not names:
+                    identity(e, run, env, root, '', None)
                     run['tasks'] = 'INCOMPLETE'
                     if run['status'] == 'PASSED':
                         run['status'] = 'INCOMPLETE'
@@ -488,6 +781,7 @@ def bind(e, run, raw, check, env):
     if root:
         require(Path(root).is_absolute() and Path(root).name == e.root.name, '跨轮运行目录')
     text = text or ''
+    identity(e, run, env, root, text if root and (route != 'npusim' or archive_name) else '', archive_name)
     lines = text.splitlines()
     paths = re.findall(r'(?m)^\[camodel_config\] Loaded config from: (.*?)(?: \(.*)?$', text)
     overrides = re.findall(r'(?m)^\[camodel_config\] Override esl_top_thread_cnt = (\d+)\b', text)
@@ -515,7 +809,7 @@ def bind(e, run, raw, check, env):
         tasks = 'PASSED' if ready and done else 'INCOMPLETE'
     run['tasks'] = tasks
     if check['status'] != 'PASSED':
-        return
+        return archive_name
     bound = (ready and raw.get('run_id') == e.root.name and bool(name)
              and status.get('result') == raw and status.get('numeric') == 'passed')
     if route != 'sim' and name in ('fa', 'gemm'):
@@ -530,6 +824,7 @@ def bind(e, run, raw, check, env):
         bound = False
     if not bound:
         check['status'] = 'INCOMPLETE'
+    return archive_name
 
 
 def build(root, route, goal):
@@ -546,14 +841,14 @@ def build(root, route, goal):
     raw = e.obj(str(folder / 'result.json'))
     check = comparisons(e, raw, folder)
     run, gate = exits(e, route, raw)
-    env = environment(e, raw, run['cwd'])
-    perf = performance(e, run, raw)
+    env = environment(e, raw)
     error = raw.get('error')
     require(not (gate and not run['started'] and raw), '未启动却有用例结果')
     if raw.get('seconds') is not None:
         require(number(raw['seconds']), '用例耗时无效')
     run['case_seconds'] = raw.get('seconds')
-    bind(e, run, raw, check, env)
+    archive = bind(e, run, raw, check, env)
+    perf = performance(e, run, raw, env, archive)
     evidence = sorted(e.files)
     if error and ('ModuleNotFoundError:' in error or 'ImportError:' in error):
         verdict = ('FAILED', 'import', 'IMPORT_ERROR', error.strip().splitlines()[-1])
@@ -600,10 +895,22 @@ def describe(r):
              f"配置/实际线程 {canonical(env['configured_threads'])}/{canonical(env['effective_threads'])}",
              f"执行：{x['status']}，退出码 {x['exit_codes']}，宿主秒 {canonical(x['host_seconds'])}",
              f"数值：{c['status']}，比较输出 {len(c['outputs'])} 项"]
+    if env['reason']:
+        lines.append(env['reason'])
     for o in c['outputs']:
         lines.append(f"  {o['name']}：{o['elements']} 元素，最大绝对误差 {o['max_abs_error']}，通过={o['passed']}")
     lines.append(f"性能：{p['status']}，ticks={canonical(p['ticks'])}，cycles={canonical(p['cycles'])}，"
                  f"估计微秒={canonical(p['estimated_us'])}。{p['reason'] or ''}")
+    if 'reported_clocks' in p:
+        lines.append(f"摘要自述：{p['reported_clocks']} clocks（未独立核实）")
+    if p.get('sdk_estimate'):
+        est = p['sdk_estimate']
+        lines.append(f"sdk_estimate：{est['arch']} 匹配窗口 {est['cycles']} cycles，"
+                     f"按 SDK 假设 {est['frequency_ghz']} GHz 估算 {est['estimated_us']:.6f} us（非实测）")
+    if 'sdk_estimate_reason' in p:
+        lines.append(p['sdk_estimate_reason'])
+    if 'matched' in p:
+        lines.append(f"记录：{p['source']}，匹配 {p['matched']}，配对统计 {p['pairing']}，拒绝 {p['reject']}")
     if r['failure']:
         lines.append(f"原因：{r['failure']['stage']} / {r['failure']['message']}")
     return '\n'.join(lines) + '\n'

@@ -33,6 +33,20 @@ npusim/cannsim 的归档不一定包含全部模型文本日志；先核本包�
 
 换算频率优先取实际配置的 `aic_clk_frequency`/`aiv_clk_frequency`，并与日志、报告的 `frequency_ghz` 核对。SDK 报告器的架构默认频率只是其换算假设，不是实测频率；不一致时保留差异，不混算。不要把全芯片参考时钟当 AIV/AIC 核频率。
 
+### 统一报告的自动取证边界
+
+三路均在最终门禁通过后、原启动命令前执行 `scripts/capture_environment.py`；只新建 `launch-environment.json`，绑定 run_id、入口、实际 cwd、配置路径及 SHA。只取已导出的 ESL_SOC_VERSION、ESL_HARDWARE_VERSION、CAMODEL_SIM_TYPE、CAMODEL_CALL_TYPE、NPU_USE_MODEL、CAMODEL_CONFIG_PATH、A6_MODEL_THREADS（最终线程），另取 npusim 的 A6_SIM_SOC。不得转储完整环境。外层只证明启动设置，不证明 SDK 注入或模型消费；以配置加载、Override 和模型日志交叉核对。旧轮不补造环境文件。npusim 仅沿保全收据和外层归档引用读取 `.soc-version`、内层 `halGetSocVersion` 和 CoreWrapper 初始化行；`record_soc` 是 CLI 型号，`soc` 优先保留驱动细分型号。来源冲突停止生成，缺失保留未知，不从目录名或当前 shell 补值。
+
+生成和校验前，将 `A6_REPORT_SDK_ROOT` 设为操作者独立确认、可信且与证据目录分离的本机 CANN SDK 版本根绝对路径。不要从报告、日志或 PYTHONPATH 推导。保留原用例 `model_libraries` 的 libCuberWrapper.so 加载路径与 SHA256，或本轮 `live-maps.txt` 和 `model-source.sha256`；各来源须指向该 SDK 内同一模型文件且哈希一致。仅在绑定通过后，隔离子进程从该根的 `python/site-packages/npusim/prof_demo/instr_decoder.py` 加载源码，不导入同名包。无可信根、缺证或不匹配均不解码。
+
+无旧版 `performance.json` 时，生成和校验都复算。npusim 要求外层正式 archive 行、成功 Archived 记录或旧版独立归档路径行，引用与保全收据须一致，错误消息中出现路径不算。使用其 `profile/<绑定归档>/record/instr.bin`、直接方式 `work/instr.bin` 或原 cwd 的 `instr.bin`、sim 根 `instr.bin`。保留 npusim 的 `preserved/log_ca/` 或其他入口的 `log_ca/` 中全部核日志。需要终态退出码（npusim、sim 为外层 exitcode）、CA、CoreWrapper 架构和从 0 连续的核日志。`summary.json` 的 `reported_clocks` 只是自述，不能遮蔽复算；不等时同时列出并标记 `summary_conflict`。`artifacts` 绑定原件 SHA，性能段记录 decoder SHA、layout、核数、配对和拒绝统计。
+
+sim 加载运行目录内副本时，在新运行副本的 `supervisor-evidence/` 中原样归档同轮监督器的 `owner.json`、`freeze.json`、`live.json`、`libraries.json`、`terminal.json`。核对冻结清单 SHA、原 cwd、进程 PID、可执行路径、加载库路径、终态、manifest 与 prepare 的配置及线程；sim、模型库、配置模板须与冻结来源、副本及独立选定 SDK 内文件哈希一致。逐项核对已加载的冻结模型库原目录路径、冻结来源及副本哈希、实际副本和同包 SDK 字节。若监督目录与常规 maps、SHA 或用例库清单并存，必须同时核验，任一冲突或监督收据不全均不解码。不得补造收据或按相似目录借用。缺证则保留未知。
+
+32 MiB 是每次读取上限，不是文件上限。按 SDK 布局取整记录，折叠前校验核号，跨块连续编号并只调用一次 SDK 配对。在隔离进程内仅替换 SDK 行列表初始化为追加式窗口收集器（原源码和适配后源码分别记 SHA，不写 SDK）；保留全局 pending、零时长过滤、拒绝和匹配计数。每批至多 2048 条配对行通过 SDK `_insert_rows` 写入原表，全部字段接受 SQLite 约束校验，再清空批次；全局紧凑表保留唯一执行 ID 与起止 tick，核对总数和极值；两条极值行供 SDK 计算 KernelInfo 时间字段，不使用其子集计数。全局状态可能随记录增长；地址空间 512 MiB、CPU 120 秒、墙钟 180 秒。布局歧义、截断、超限、SDK 不兼容、PV 或空窗口明确降级，不改变数值和退出标准，不重跑。
+
+`PARTIAL` 的 `ticks` 只表示匹配记录的跨核跨度，SDK 配对行极值、内存 DB 指令极值和 `KernelInfo.exec_time_ticks` 必须一致。`sdk_estimate` 仅列 SDK 窗口 cycles、架构假设 GHz 和估算 us（非实测）：核对 KernelInfo.arch 与模型架构、频率与 SDK 架构表、exec_time_ns 与 ticks/GHz，再除以 1000。即使配对无缺，也不证明单次 launch 边界。现有格式不能证明 tick 对应的实际时钟域与频率，故 `cycles`、`frequency_ghz`、`estimated_us` 留空；`performance` 目标仍不完整。下文手工 SDK 检查不自动导入任意 DB。
+
 ## 2. 获取 cycle：优先读取已有 SDK 产物
 
 1. 读取本次生成的逐 kernel `summary.json`，主字段为 `kernel_info.kernel_total_clocks`，并保留 `frequency_ghz`、kernel/launch 身份、核选择和原文件路径。
@@ -47,7 +61,7 @@ npusim/cannsim 的归档不一定包含全部模型文本日志；先核本包�
 
 ```bash
 python - "$DB" <<'PY'
-import json, math, sqlite3, sys
+import json, sqlite3, sys
 from pathlib import Path
 p = Path(sys.argv[1]).resolve()
 con = sqlite3.connect(p.as_uri() + '?mode=ro', uri=True)
@@ -55,21 +69,16 @@ try:
     info = dict(con.execute('SELECT KernelInfoAttr, KernelInfoVal FROM KernelInfo'))
 finally:
     con.close()
-cycles = float(info['exec_time_ticks'])
-freq = float(info['frequency_ghz'])
-if not math.isfinite(cycles) or cycles <= 0 or not math.isfinite(freq) or freq <= 0:
-    raise ValueError('无有效的非空执行区间或正数频率，不能估计性能')
-print(json.dumps({
-    'source': str(p), 'scope': 'SDK recorded-instruction span',
-    'kernel': info.get('name'), 'launch_id': info.get('launch_id'),
-    'cycles': cycles, 'frequency_ghz': freq,
-    'estimated_ns': cycles / freq, 'estimated_us': cycles / freq / 1000,
-    'frequency_basis': 'SDK metadata; must cross-check actual model configuration'
-}, ensure_ascii=False, indent=2))
+ticks = int(info['exec_time_ticks'])
+if ticks <= 0:
+    raise ValueError('没有正跨度')
+print(json.dumps({'source': str(p), 'ticks': ticks,
+                  'sdk_frequency_claim': info.get('frequency_ghz'),
+                  'cycles': None, 'estimated_us': None}, ensure_ascii=False))
 PY
 ```
 
-该命令只读取 SDK 结果和做单位换算，不重新模拟、不改原 DB。读取/字段/校验失败须显示异常及缺项，不生成看似成功的性能行。
+该命令只读取 SDK 结果，不做单位换算，不重新模拟、不改原 DB。读取/字段/校验失败须显示异常及缺项，不生成看似成功的性能行。
 
 ### 只有 instr.bin 时
 
@@ -102,7 +111,7 @@ decode_to_db_file(Path(instr_bin), Path(new_db), arch=verified_arch,
 
 有 warmup、多个 kernel、重复 launch 时逐任务隔离后再汇总。不同 bin 加载区间可用于区分并与 taskId 对照；同一 bin 多次 launch 不能仅凭 PC 区分，需明确任务边界。没有边界就标注“整段记录，含哪些任务”，不冒充单算子性能。
 
-核频率已核实且以 GHz 表示时：
+仅当已证明每 tick 对应一个目标域 cycle，且该域实际核频率已核实、以 GHz 表示时：
 
 ```text
 估计执行时间(ns) = cycle / frequency_ghz
