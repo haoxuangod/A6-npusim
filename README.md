@@ -2,6 +2,8 @@
 
 面向可迁移使用的 A6 模拟器操作文档、配置模板和小尺寸测试资产。此仓库不包含 CANN SDK、Triton/编译器安装包或 CA Model 模型库，也不自动安装依赖、修改 CANN、安装 Git hook 或运行模型。
 
+输入 `warmup=auto|on|off`（默认 auto），`purpose=accuracy|performance|both|unspecified`（默认 unspecified），`scope=launch|window|cold`。CCE/native 按目标做[预热预检](references/cce-warmup.md)，先向用户展示冲突和原因。含精度、冷启动或已有有效预热不追加；目的或证据不明先澄清。仅独立性能 launch 可申请注入：auto 等明确同意，on 仍须安全审查与审批，off 保留原逻辑。Triton 和 sim 文件加载不使用 CCE 注入。
+
 ## 目录与入口
 
 文件夹和 GitHub 仓库名称为 `A6-npusim`，skill 内部标识为 `a6-npusim`。从 [SKILL.md](SKILL.md) 开始，按输入只选一条路径：

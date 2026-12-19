@@ -5,6 +5,8 @@ description: A6 输入分流：程序默认 npusim，环境缺少时直接 CAMod
 
 # A6-npusim 模拟器运行入口
 
+输入 `warmup=auto|on|off`（默认 auto），`purpose=accuracy|performance|both|unspecified`（默认 unspecified），`scope=launch|window|cold`。CCE/native 按目标做[预热预检](references/cce-warmup.md)，先向用户展示冲突和原因。含精度、冷启动或已有有效预热不追加；目的或证据不明先澄清。仅独立性能 launch 可申请注入：auto 等明确同意，on 仍须安全审查与审批，off 保留原逻辑。Triton 和 sim 文件加载不使用 CCE 注入。
+
 按输入选择唯一执行路径；**三种执行方式共用当前包的模型，不重复运行同一个任务**。Triton 是程序输入类别，不是第四种启动方式。
 
 | 输入 | 默认执行子 skill | 配套输入与实际执行链 |

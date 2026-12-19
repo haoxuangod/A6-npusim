@@ -5,6 +5,8 @@ description: 经 CANN 包内 sim 加载任务与 bin，并输出周期和估计�
 
 # sim 文件加载路径
 
+输入 `warmup=auto|on|off`（默认 auto），`purpose=accuracy|performance|both|unspecified`（默认 unspecified），`scope=launch|window|cold`。CCE/native 按目标做[预热预检](../../references/cce-warmup.md)，先向用户展示冲突和原因。含精度、冷启动或已有有效预热不追加；目的或证据不明先澄清。仅独立性能 launch 可申请注入：auto 等明确同意，on 仍须安全审查与审批，off 保留原逻辑。Triton 和 sim 文件加载不使用 CCE 注入。
+
 | 输入合同 | 内容 |
 |---|---|
 | 支持输入 | 完整原生 cases 目录/清单（当前加载器入口为 case/top.json）及全部引用资产；普通 `.o` 经下述 adapter 准备后也回此公共校验 |

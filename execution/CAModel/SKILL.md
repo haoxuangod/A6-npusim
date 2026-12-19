@@ -5,6 +5,8 @@ description: 用原生用户程序直接调用当前 CANN 包 CAModel，保留�
 
 # 直接 CAModel 程序运行路径
 
+输入 `warmup=auto|on|off`（默认 auto），`purpose=accuracy|performance|both|unspecified`（默认 unspecified），`scope=launch|window|cold`。CCE/native 按目标做[预热预检](../../references/cce-warmup.md)，先向用户展示冲突和原因。含精度、冷启动或已有有效预热不追加；目的或证据不明先澄清。仅独立性能 launch 可申请注入：auto 等明确同意，on 仍须安全审查与审批，off 保留原逻辑。Triton 和 sim 文件加载不使用 CCE 注入。
+
 | 输入合同 | 内容 |
 |---|---|
 | 支持输入 | Python 脚本、`python -m pytest`/pytest 用例、Triton 用例、自写 launch kernel 执行脚本；已有原生程序按其原启动合同执行 |
