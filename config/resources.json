@@ -1,0 +1,4 @@
+{
+  "memory": {"reserve_percent": 10, "reserve_gib": 4},
+  "cpu": {"warn_usage_percent": 80}
+}

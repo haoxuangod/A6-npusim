@@ -70,7 +70,7 @@ esac
 
 只有结果仍为 npusim 才执行完整检查：`triton` 必需 torch/torch_npu/Triton Ascend、成套 bishengir-compile/BC、hivmc/bisheng；普通 Python/pytest 只按原imports与调用补齐实际模块（pytest调用必需pytest），native launch 不强制这些模块/工具。按环境文档的 `A6_REQUIRED_MODULES` 片段核所需顶层模块，不以元数据“未找到”作为通过；静态读取npusim包入口、依赖和 USER_APP 解析实现，必要时用逐层 PathFinder 查子模块，不导入父包。确认同包 runtime/driver/模型及配置可读、解析后的真实路径归属、SoC/消费者支持关系；不加载共享库试设备。损坏或无法确认则停止说明缺项并询问，不自动安装或换路。
 
-环境检查完成后才可配置确认。需要Triton上下文复用时按[源码修复与原生编译](../../references/environment.md#triton-native-context)处理；其他机器按实际安装路径调整，不假设本地兼容组合通用。
+环境检查完成后才可配置确认。
 
 优先直接调用原始 kernel。记录源码版本、dtype、shape、grid、编译参数及参考公式。缩小 shape 时保留整除、分块、分组、布局、mask、dtype 配对等算子约束；不要用非法输入制造后端失败，也不要为了通过而静默改计算语义。CPU 参考计算使用 CPU 张量。
 
@@ -101,19 +101,27 @@ cd "$A6_RUN"
 
 CANN 环境脚本、模型选择逻辑和配置搜索方式随包而异。检查实际入口源码、帮助和启动日志：有的包通过 `ASCEND_TOOLKIT_HOME` 与 SoC 映射选择模型目录，有的接入需要 `CA_MODEL_PATH` 或额外模型环境脚本。不能把 `npusim/core/record/paths.py` 的某种实现推广到所有版本，也不能一律断言工作目录配置被忽略。需要额外脚本时用 `A6_MODEL_ENV_SCRIPT` 指定；最终以用户进程映射和实际配置加载日志验证。Triton 输入的 Python 环境须包含匹配的 torch、torch_npu 和 Triton Ascend 后端；其他程序按实际需要检查。
 
-在本轮目录按[配置确认](../../configuration/SKILL.md)完成输入归一、环境适配并生成最终独立配置，再按[资源检查](../../resources/SKILL.md)准备预算参数。两阶段未完成不启动；不得修改SDK、用户原文件或在用共享配置。仅复制配置或设置环境变量不证明消费者会读取它。下例限已核实支持`CAMODEL_CONFIG_PATH`的消费者；其他版本先核实隔离传参方式，不猜。
-
-运行前按[日志保留方式](../../references/cycle-performance.md#运行前确认日志保留方式)核实本包：官方保留能力优先。下例同步尾部**仅适用**已确认在 USER_APP 返回后清理 `cwd/log`、`cwd/run_log` 和 `CAMODEL_LOG_PATH` 的 SDK；必须确认这三个源应存在，且 `$A6_RUN/preserved` 不在任何清理范围内、尚不存在。其他 SDK 使用其实际保留接口，不盲套路径。尾部只复制，不启动或终止用户进程；不在原 Python 自然退出前复制。
-
 先检查测试入口的 imports 和环境变量读取，准备它依赖的模块、输入及变量。复制用户用例及所需模块/输入到运行目录，或保留正确的模块搜索路径；核对本包 USER_APP 解析后的入口/cwd/参数及 is_python，不因兼容问题改用其他输入。只有用户选择首次连通性示例时才复制附带的 [vector_add.py](../../assets/vector_add.py)：
 
 ```bash
 # 仅当本轮输入就是向量连通性示例时使用；其他输入保留原入口及完整本地依赖。
-cp "$A6_SKILL_DIR/assets/vector_add.py" ./user_app.py
+cp "$A6_SKILL_DIR/assets/vector_add.py" ./user_app.py || exit 1
 A6_USER_COMMAND='python -u user_app.py'
 ```
 
-程序输入先按当前包支持的 USER_APP 语法设置 `A6_USER_COMMAND` 为**原命令与全部参数**，例如 `python -m pytest -q 'test_case.py::test_name'`；自写 launch 脚本同样保留原调用与依赖。下面不再复制示例，也不改选定命令。若本包无法识别原脚本形式，报告该入口限制，不改为别的用例或自动换路。需要上下文复用时按环境文档处理原生构建。
+程序输入先按当前包支持的 USER_APP 语法设置 `A6_USER_COMMAND` 为**原命令与全部参数**，例如 `python -m pytest -q 'test_case.py::test_name'`；自写 launch 脚本同样保留原调用与依赖。下面不再复制示例，也不改选定命令。若本包无法识别原脚本形式，报告该入口限制，不改为别的用例或自动换路。在最终 cwd 静态核对命令、实际副本和依赖解析，不导入用例；不确定则停止。
+
+仅 `A6_INPUT_KIND=triton`：选定环境后、导入用例前必须执行 [Triton 分支资源检查](../../resources/triton.md)，完成上下文复用检查和反向适用性判断，留存 `triton-compat.json`；未完成不得启动。修复仅引用[源码修复与原生编译](../../references/environment.md#triton-native-context)。非 Triton 输入跳过此分支。签收后禁止覆盖副本或改动命令、cwd。
+
+```bash
+if [ "${A6_INPUT_KIND:-}" = triton ]; then
+    python -B "$A6_SKILL_DIR"/scripts/check_triton_compat.py pre "$A6_RUN" npusim "$TRITON_CACHE_DIR" -- "$A6_USER_COMMAND" || exit 2
+fi
+```
+
+在本轮目录按[配置确认](../../configuration/SKILL.md)完成输入归一、环境适配并生成最终独立配置，再按[资源检查](../../resources/SKILL.md)准备预算参数。两阶段未完成不启动；不得修改SDK、用户原文件或在用共享配置。仅复制配置或设置环境变量不证明消费者会读取它。下例限已核实支持`CAMODEL_CONFIG_PATH`的消费者；其他版本先核实隔离传参方式，不猜。
+
+运行前按[日志保留方式](../../references/cycle-performance.md#运行前确认日志保留方式)核实本包：官方保留能力优先。下例同步尾部**仅适用**已确认在 USER_APP 返回后清理 `cwd/log`、`cwd/run_log` 和 `CAMODEL_LOG_PATH` 的 SDK；必须确认这三个源应存在，且 `$A6_RUN/preserved` 不在任何清理范围内、尚不存在。其他 SDK 使用其实际保留接口，不盲套路径。尾部只复制，不启动或终止用户进程；不在原 Python 自然退出前复制。
 
 ```bash
 # 配置与资源子skill的准备片段已在同一bash中执行。
@@ -124,6 +132,9 @@ declare -p A6_RESOURCE_ARGS >/dev/null 2>&1 || exit 1
 test -f "$MODEL_CONFIG" || exit 1
 export CAMODEL_CONFIG_PATH="$MODEL_CONFIG"
 # 任务由既有服务管理时先取得其执行槽；本机独立运行时直接采样。不能复用排队前快照。
+if [ "${A6_INPUT_KIND:-}" = triton ]; then
+    python -B "$A6_SKILL_DIR"/scripts/check_triton_compat.py check "$A6_RUN" npusim "$TRITON_CACHE_DIR" -- "$A6_USER_COMMAND" || exit 2
+fi
 # CPU load gate begin
 # exit 0=可启动；3=等待用户选择CPU线程，必须停在启动前询问；2=硬拒绝/采样失败。
 # 不预填选择：A6_CPU_LOAD_CHOICE 只在用户对本轮 exit 3 作出真实答复后设置。
@@ -149,6 +160,9 @@ elif [ "$A6_GATE_RC" -ne 0 ]; then
   exit "$A6_GATE_RC"
 fi
 # CPU load gate end
+export A6_SIM_SOC
+export A6_MODEL_THREADS="$A6_FINAL_THREADS"
+python -B "$A6_SKILL_DIR/scripts/capture_environment.py" --run-dir "$A6_RUN" --route npusim || exit 2
 export A6_RUN A6_SKILL_DIR
 # 保留本包认可的原首 token（Python用例为python）；整段一个USER_APP，不加exec或set -e。
 USER_APP="$A6_USER_COMMAND"$'\n''app_rc=$?
@@ -218,6 +232,14 @@ test "$retention_status" -eq 0 || exit 1
 `A6_MODEL_THREADS` 只是期望值，加载器只导出它，不自动写入模型配置。生效值须由当前消费者和日志确认：部分模型从 JSON 的 `sysconf.esl_top_thread_cnt` 取值，并打印 `Using config from SO dir`、`Alias` 或 `Override`；另一些版本读取 CFG 或其他配置。别名日志不证明读取了同名 CFG。先核配置路径、字段和优先级，再在不影响在用安装的前提下调整，最后核对本轮加载记录和有效值；没有消费者证据时报告未知。
 
 ## 4. 判定结果
+
+Triton 输入须按 [运行后验收](../../resources/triton.md) 对照 `triton-compat.json` 核实际映射、符号、结果与自然退出，缺证不得通过。即使原进程失败也要另行写结果收据并校验，在独立验收 shell 恢复本轮变量后执行：
+
+```bash
+if [ "${A6_INPUT_KIND:-}" = triton ]; then
+    python -B "$A6_SKILL_DIR"/scripts/check_triton_compat.py post "$A6_RUN" npusim || exit 2
+fi
+```
 
 先读 [日志与结果判读](../../references/log-reading.md)。外层运行日志中的用户输出可能被 dashboard 截断；按本轮收据选择内层原始归档，不拼接多个 attempt。设备计时须与该轮二进制读值核对，不能拿截断的 `delta` 或 JSON 作判定。
 

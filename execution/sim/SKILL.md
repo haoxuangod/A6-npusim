@@ -118,6 +118,8 @@ elif [ "$A6_GATE_RC" -ne 0 ]; then
   exit "$A6_GATE_RC"
 fi
 # CPU load gate end
+export A6_MODEL_THREADS="$A6_FINAL_THREADS"
+python -B "$A6_SKILL_DIR/scripts/capture_environment.py" --run-dir "$A6_RUN" --route sim || exit 2
 # exit 3 时上面已停止，不会执行下面的启动；用户选择后带 --cpu-load-choice 重跑。
 exec ./sim
 ```

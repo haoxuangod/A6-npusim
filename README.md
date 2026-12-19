@@ -38,6 +38,8 @@
 
 实际模拟器流程面向 **Linux + bash**，依赖 `/proc`、Linux 共享库及目标包支持的主机架构。Windows 上可做文档和轻量静态检查，不代表 Windows 原生能运行这些模型。
 
+Triton 输入在所选环境内、导入用例前必须完成 [分支资源检查](resources/triton.md)；三入口共用的即时资源门默认读取 [资源策略](config/resources.json)。
+
 顺序固定为：**明确用例类型 → 选择执行方式 → 子流程收齐参数并环境检查 → 配置确认 → 即时资源检查 → 执行**。主入口不激活CANN/Python、不探测后端。CANN包路径、用例路径必须明确；Triton额外必须明确Python环境路径。缺项一次列出用途并询问，补齐前不激活、不启动，不暗选其他安装；已有可信配置的明确值不重复问。
 
 用户自行合法取得兼容的CANN/模型。只有Triton输入（npusim或CAModel）必须具备torch/torch_npu/Triton Ascend及成套 `bishengir-compile`/`meta_op.*.bc`、hivmc、bisheng；普通Python/pytest按原程序解释器与真实依赖检查，native launch不强制Triton。sim只检查cases、同包sim/模型库/配置，公共helpers可用已确认的普通Python，不要求Triton虚拟环境。普通 `.o` 仍只按现有adapter合同准备，不扩能力。不能按文件扩展名、机器目录名或包名推断类型/兼容性。

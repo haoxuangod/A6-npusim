@@ -78,7 +78,7 @@ CANN 的 `set_env.sh` 如何设置 Python 路径、是否额外 source 模型环
 <a id="triton-native-context"></a>
 ## Triton 上下文复用：源码修复与原生编译
 
-部分组合在 kernel 加载时重复调用 `aclrtSetDevice`，需要在已有同设备 ACL context 时复用它。先确认调用路径和当前实现，不只凭 SIGSEGV 决定修复。直接修改所用 Triton 的 `npu_utils.cpp`，让其原生构建路径生成扩展库；不注入预编译 `.so`，不 monkeypatch driver。旧配置中的 `A6_NPU_UTILS_SO` 与 `PROBE_NPU_UTILS` 已不再消费，可删除，无需替代配置项。
+部分组合在 kernel 加载时重复调用 `aclrtSetDevice`，需要在已有同设备 ACL context 时复用它。先确认调用路径和当前实现，不只凭 SIGSEGV 决定修复。先执行 [Triton 分支资源检查](../resources/triton.md)，仅确认需修复时修改所用 Triton 隔离副本的 `npu_utils.cpp`，让其原生构建路径生成扩展库；不注入预编译 `.so`，不 monkeypatch driver。旧配置中的 `A6_NPU_UTILS_SO` 与 `PROBE_NPU_UTILS` 已不再消费，可删除，无需替代配置项。
 
 1. 激活选定环境后，用同一解释器定位实际模块候选。以下只查顶层 spec，不导入 Ascend 后端或探测设备；不要为找路径导入 `triton.backends.ascend.driver`：
 

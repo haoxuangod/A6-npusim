@@ -7,6 +7,8 @@ import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 import json
 import math
 import os
@@ -16,8 +18,58 @@ import sys
 import time
 
 
-POLICY = dict(name='conservative-fallback', samples=3, interval_seconds=1,
-              cpu_warn_at_percent=80, memory_reserve_fraction=0.20)
+DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / 'config' / 'resources.json'
+
+
+def unique_keys(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError('duplicate resource policy key')
+    return result
+
+
+def validate_policy(policy):
+    def keys(obj, expected):
+        if not isinstance(obj, dict) or obj.keys() != expected:
+            raise ValueError(f'expected resource policy keys: {sorted(expected)}')
+
+    keys(policy, {'memory', 'cpu'})
+    memory = policy['memory']
+    keys(memory, {'reserve_percent', 'reserve_gib'})
+    keys(policy['cpu'], {'warn_usage_percent'})
+    if all(value is None for value in memory.values()):
+        raise ValueError('at least one memory reserve required')
+    for key, value in {**memory, **policy['cpu']}.items():
+        if key in memory and value is None:
+            continue
+        if (type(value) not in (int, float) or value <= 0
+                or (type(value) is float and not math.isfinite(value))
+                or (key.endswith('_percent') and value > 100)):
+            raise ValueError(f'invalid resource policy: {key}')
+    return policy
+
+
+def policy_float(token):
+    # Downstream JSON and reserve_bytes both use the shortest float spelling.
+    value = float(token)
+    try:
+        if math.isfinite(value) and Decimal(token) == Decimal(str(value)):
+            return value
+    except InvalidOperation:
+        pass
+    raise ValueError('resource policy number cannot round-trip')
+
+
+def load_policy(path=DEFAULT_CONFIG):
+    with Path(path).open(encoding='utf-8') as stream:
+        return validate_policy(json.load(stream, object_pairs_hook=unique_keys, parse_float=policy_float))
+
+
+def reserve_bytes(total, memory):
+    # Round up only after scaling; a fraction of a byte is not free capacity.
+    percent = Fraction(str(memory['reserve_percent'] or 0))
+    gib = Fraction(str(memory['reserve_gib'] or 0))
+    return math.ceil(max(total * percent / 100, gib * (1 << 30)))
 
 
 def cpu_percent(before, after):
@@ -104,7 +156,8 @@ def sample_windows():
 
 
 def evaluate(guest, host, wsl, task_memory_bytes, probe, threads, effective_cpus,
-             cpu_load_choice=None):
+             cpu_load_choice=None, *, policy=None):
+    policy = load_policy() if policy is None else validate_policy(policy)
     reasons, cpu_warnings = [], []
     capacities, idle_cpus = [], []
     valid_data = True
@@ -138,7 +191,7 @@ def evaluate(guest, host, wsl, task_memory_bytes, probe, threads, effective_cpus
                 valid_data = False
                 continue
             memory_totals.add(total)
-            if cpu >= POLICY['cpu_warn_at_percent']:
+            if cpu >= policy['cpu']['warn_usage_percent']:
                 cpu_warnings.append(f'{label}[{index}]: CPU pressure {cpu}%')
             cpus = effective_cpus if label == 'guest' else sample.get('logical_cpus')
             if type(cpus) is not int or cpus < 1:
@@ -152,7 +205,7 @@ def evaluate(guest, host, wsl, task_memory_bytes, probe, threads, effective_cpus
                 if valid_threads and threads > idle:
                     cpu_warnings.append(f'{label}[{index}]: final threads exceed currently idle CPU capacity')
             budget = task_memory_bytes if type(task_memory_bytes) is int and task_memory_bytes >= 0 else 0
-            if available - budget < total * POLICY['memory_reserve_fraction']:
+            if available - budget < reserve_bytes(total, policy['memory']):
                 reasons.append(f'{label}[{index}]: insufficient memory reserve after task budget')
         if len(sample_capacities) > 1 or len(memory_totals) > 1:
             reasons.append(label + ': inconsistent CPU/memory capacity across samples')
@@ -169,7 +222,7 @@ def evaluate(guest, host, wsl, task_memory_bytes, probe, threads, effective_cpus
                                 'does not guarantee idle CPU or performance')
     status = ('rejected' if reasons else
               'needs_cpu_choice' if cpu_warnings and cpu_load_choice is None else 'allowed')
-    return dict(allowed=status == 'allowed', status=status, reasons=reasons, policy=POLICY,
+    return dict(allowed=status == 'allowed', status=status, reasons=reasons, policy=policy,
                 cpu_warnings=cpu_warnings, recommended_threads=recommended_threads,
                 cpu_capacity=cpu_capacity, cpu_load_choice=cpu_load_choice,
                 final_threads=threads, effective_cpus=effective_cpus,
@@ -214,8 +267,10 @@ def main():
     parser.add_argument('--cpu-load-choice', choices=('recommended', 'original'),
                         help='actual user choice for this attempt; never bypasses hard limits')
     parser.add_argument('--wsl', action='store_true', help='require Windows host sampling even if autodetection misses')
+    parser.add_argument('--config', type=Path, default=DEFAULT_CONFIG, help='resource policy JSON')
     args = parser.parse_args()
-    receipt = dict(allowed=False, status='rejected', reasons=[], policy=POLICY,
+    receipt = dict(allowed=False, status='rejected', reasons=[], policy=None, policy_path=str(args.config),
+                   samples=3, interval_seconds=1,
                    cpu_warnings=[], recommended_threads=None, cpu_capacity=None,
                    cpu_load_choice=args.cpu_load_choice,
                    max_new_tasks=1, memory_guaranteed=False,
@@ -223,6 +278,7 @@ def main():
                    task_memory_bytes=args.task_memory_bytes, probe=args.probe,
                    started_at=datetime.now(timezone.utc).isoformat(), guest=None, host=None)
     try:
+        receipt['policy'] = load_policy(args.config)
         if not sys.platform.startswith('linux'):
             raise ValueError('run this gate in the actual Linux/WSL launch environment')
         release = Path('/proc/sys/kernel/osrelease').read_text().lower()
@@ -239,8 +295,9 @@ def main():
             receipt['host'] = host.result() if host is not None else None
         receipt.update(evaluate(receipt['guest'], receipt['host'], wsl,
                                 args.task_memory_bytes, args.probe, args.threads,
-                                args.effective_cpus, cpu_load_choice=args.cpu_load_choice))
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
+                                args.effective_cpus, cpu_load_choice=args.cpu_load_choice,
+                                policy=receipt['policy']))
+    except (OSError, ValueError, RecursionError, subprocess.SubprocessError) as error:
         receipt['allowed'] = False
         receipt['reasons'].append(str(error))
     receipt['finished_at'] = datetime.now(timezone.utc).isoformat()

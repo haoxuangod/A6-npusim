@@ -51,13 +51,13 @@ description: A6 输入分流：程序默认 npusim，环境缺少时直接 CAMod
 
 `DIR` 指本轮冻结证据目录，目录名为 run_id；`ROUTE` 按实际路径取 `npusim`、`CAModel` 或 `sim`。优先用独立空父目录下的同名真实副本，按下文保留相对布局、原始字节和来源，拒绝链接。若根已有用例 `result.json`，**必须用新副本**，将原用例结果及同级 `checks.json`（如有）复制为副本的 `work/result.json`、`work/checks.json`，不得覆盖原件或复用旧统一报告。直接方式有 `cwd.txt` 时按原 cwd 相对布局复制用例结果。没有结构化比较时不补造。
 
-三路保留 `configuration/model.json`、最终门禁及原始日志。门禁按本轮启动引用与完成时间核对，只有有序编号时按编号；无法区分新旧则停止核对，不拼接。明确拒绝或等待选择且未启动为阻断，与执行冲突不得通过。先确认目标、同轮来源和原比较合同：FA/GEMM 必须核 `checks.json`、原始 CHECK 和对应 CASE_NUMERIC_PASS；add_one 核 KERNEL_START 和 TRITON_VECTOR_ADD_PASS；不把这些标志套给其他程序。其他数值结果需原生同轮 run_id 和终态内嵌同一比较及通过记录；缺证不补写。
+三路保留门禁后采集的 `launch-environment.json`（旧轮不补造）、`configuration/model.json`、最终门禁及原始日志。门禁按本轮启动引用与完成时间核对，只有有序编号时按编号；无法区分新旧则停止核对，不拼接。明确拒绝或等待选择且未启动为阻断，与执行冲突不得通过。先确认目标、同轮来源和原比较合同：FA/GEMM 必须核 `checks.json`、原始 CHECK 和对应 CASE_NUMERIC_PASS；add_one 核 KERNEL_START 和 TRITON_VECTOR_ADD_PASS；不把这些标志套给其他程序。其他数值结果需原生同轮 run_id 和终态内嵌同一比较及通过记录；缺证不补写。
 
 - npusim：保留 `app-exitcode`、`exitcode`、`retention-exitcode`、`retention-check-exitcode`、完整 `preserved/`（收据、三清单、三源副本）、`run.log` 及收据指向的 `profile/<本轮归档>/npusim.log`。复算保全副本；外层不代替内层。
 - CAModel：保留 `app-exitcode`、`started-at`、`finished-at`、`app.pid`、`argv.nul`、`cwd.txt`、`model-config.sha256`、`app.stdout`、`app.stderr`；监督器布局用 `launch.json`、`launch-environment.json`、`status.json`、`natural-exit.json`、`exitcode`、原 `<operator>.stdout/.stderr`、`work/`。
 - sim：保留 `exitcode`、`started-at` 和 `finished-at`（ISO 8601）或原监督器 `status.json`（exited、returncode、起止秒等），`model.stdout.log`、`model.stderr.log`。退出与任务分验：原 `manifest.json` 的 expected_tasks、配置 SHA 与 `log_ca/*.instr_log.dump` 的各任务 done 块逐一核对；无 oracle 不判数值通过。
 
-上述布局核对加载配置、线程、任务与对应版本收尾；其他格式不能据时间和零退出放行。整段离线解码结果可原样复制为 `performance.json`，连同 `work/instr.bin` 及对应 `source-manifest-before.json`（若引用），仅匹配窗口记 ticks。当前 `summary.json` 只有摘要自述，不能独立证明 CA 目标 launch、完整配对和实际时钟域；保留原计数，不认完整周期或换算。其他布局保留原件，按上文另列可证实指标，不手填字段冒充支持。
+上述布局核对加载配置、线程、任务与对应版本收尾；其他格式不能据时间和零退出放行。生成和校验前独立选择可信本机 `A6_REPORT_SDK_ROOT`，保留同轮加载模型路径与 SHA，勿从报告设定；保留原始 instr.bin、核日志及归档 `.soc-version`，按[自动取证边界](references/cycle-performance.md#统一报告的自动取证边界)复算匹配窗口。旧格式整段离线解码结果可原样复制为 `performance.json`，连同 `work/instr.bin` 及对应 `source-manifest-before.json`（若引用），仅匹配窗口记 ticks。当前 `summary.json` 只有摘要自述，不能独立证明 CA 目标 launch、完整配对和实际时钟域；保留原计数并与复算窗口对照，冲突单列；`sdk_estimate` 仅为 SDK 窗口估算，非实测或完整周期。其他布局保留原件，按上文另列可证实指标，不手填字段冒充支持。
 
 ```bash
 # GOAL 默认 numeric；仅明确只验执行用 execution，明确还要求完整性能用 performance。

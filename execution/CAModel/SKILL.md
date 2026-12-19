@@ -86,7 +86,15 @@ A6_APP_CMD=("$A6_NATIVE_PYTHON" -u user_app.py)
 
 检查入口 AST/import、文件读取和环境变量，核对本地模块解析到本轮副本。可用顶层 `find_spec`、逐层 `PathFinder` 和 distribution 元数据作不执行模块的检查；不要导入用户测试或查询有副作用的后端子模块来“探测可用性”，pytest collection 也可能执行模块。静态检查不能证明运行依赖完全兼容，动态导入或未能确定的数据路径应先说明缺项。
 
-需要上下文复用时，只按 [源码修复与原生编译](../../references/environment.md#triton-native-context) 核对实际 Triton 并处理；不复制修复实现、不注入预编译 `.so`。FA 的导入阶段可能访问设备，须在导入前完成准备；有 backward 的副本按该文档处理原调用，保持算法、参数与容差不变。[FA/GEMM 用例](../../references/cv-cases.md) 说明完整本地依赖与入口，不依赖私有实验脚本。
+仅 `A6_INPUT_KIND=triton`：选定环境后、导入用例前必须执行 [Triton 分支资源检查](../../resources/triton.md)，完成上下文复用检查和反向适用性判断，留存 `triton-compat.json`；未完成不得启动。修复仅引用[源码修复与原生编译](../../references/environment.md#triton-native-context)。非 Triton 输入跳过此分支。签收后禁止覆盖副本或改动命令、cwd。
+
+```bash
+if [ "${A6_INPUT_KIND:-}" = triton ]; then
+    python -B "$A6_SKILL_DIR"/scripts/check_triton_compat.py pre "$A6_RUN" CAModel "$TRITON_CACHE_DIR" -- "${A6_APP_CMD[@]}" || exit 2
+fi
+```
+
+[FA/GEMM 用例](../../references/cv-cases.md) 说明完整本地依赖与入口，不依赖私有实验脚本。
 
 ## 3. 配置、即时资源门与原命令
 
@@ -106,6 +114,9 @@ export CAMODEL_CONFIG_PATH="$MODEL_CONFIG"
 printf '%s\0' "${A6_APP_CMD[@]}" > "$A6_RUN/argv.nul" || exit 1
 printf '%s\n' "$PWD" > "$A6_RUN/cwd.txt" || exit 1
 sha256sum "$MODEL_CONFIG" > "$A6_RUN/model-config.sha256" || exit 1
+if [ "${A6_INPUT_KIND:-}" = triton ]; then
+    python -B "$A6_SKILL_DIR"/scripts/check_triton_compat.py check "$A6_RUN" CAModel "$TRITON_CACHE_DIR" -- "${A6_APP_CMD[@]}" || exit 2
+fi
 # CPU load gate begin
 # exit 0=可启动；3=等待用户选择CPU线程，必须停在启动前询问；2=硬拒绝/采样失败。
 # 不预填选择：A6_CPU_LOAD_CHOICE 只在用户对本轮 exit 3 作出真实答复后设置。
@@ -131,6 +142,8 @@ elif [ "$A6_GATE_RC" -ne 0 ]; then
   exit "$A6_GATE_RC"
 fi
 # CPU load gate end
+export A6_MODEL_THREADS="$A6_FINAL_THREADS"
+python -B "$A6_SKILL_DIR/scripts/capture_environment.py" --run-dir "$A6_RUN" --route CAModel || exit 2
 # 不加第二执行器；后台仅为了记录原进程PID，随后wait等待自然退出。
 date -u +%Y-%m-%dT%H:%M:%S.%NZ > "$A6_RUN/started-at"
 "${A6_APP_CMD[@]}" <&0 > "$A6_RUN/app.stdout" 2> "$A6_RUN/app.stderr" &
@@ -148,6 +161,14 @@ exit "$app_rc"
 该片段把 stdout/stderr、原 argv、cwd、配置 SHA、开始/结束时间与原应用退出码留在独立目录；没有 npusim 清理尾部，不套 `preserve_logs.py` 的三源清理假设。退出后冻结本轮全部日志/trace、源码、输入和缓存清单/SHA；若使用已有监督器，保存其等价时间/退出记录，不创建第二套监督器。连接断开先核同一 PID/attempt 状态，不能当作退出或重新启动；没有自动超时、kill 或重试。
 
 ## 4. 进程身份、数值与自然退出
+
+Triton 输入须按 [运行后验收](../../resources/triton.md) 对照 `triton-compat.json` 核实际映射、符号、结果与自然退出，缺证不得通过。即使原进程失败也要另行写结果收据并校验，在独立验收 shell 恢复本轮变量后执行：
+
+```bash
+if [ "${A6_INPUT_KIND:-}" = triton ]; then
+    python -B "$A6_SKILL_DIR"/scripts/check_triton_compat.py post "$A6_RUN" CAModel || exit 2
+fi
+```
 
 运行中在现有观察终端核对 `app.pid`、启动时间及原 argv，避免 PID 复用；原 launch 脚本有子进程时定位真正加载模型的用户进程，不拿 shell maps 充数。模型初始化后保存该用户进程 `/proc/<pid>/exe`、`cmdline`、`maps`（如本轮 `process-maps.txt`），检查实际 runtime、driver、模型库真实路径及 SHA-256 都来自选定包。附带向量/FA/GEMM 已输出完整映射；其他用户程序无此产物时在进程仍存活时只读保存，不为补 maps 再跑模型。不需要周期性全量 maps 采样或私有 observer。
 
