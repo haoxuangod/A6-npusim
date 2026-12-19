@@ -1,8 +1,8 @@
-# CAMODEL 原生 case JSON 与 `.o` 离线适配
+# sim adapter：`.o` 离线适配规则
 
 适用于已核的 **dav_9201 STARS 文件加载路径**（`CAMODEL_CALL_TYPE=1`、`libstars_wrapper` 的 `STARS_TEST` 消费者），不是所有 CANN/芯片/模型版本的统一 schema。正常使用不需要重新反汇编：按下列字段与原用例合同填写，再由 helper 校验；只有目标加载器不同或超出覆盖范围时，才回到该包自己的格式/host 路线。
 
-已有完整且匹配的 case：保留原 top/queue/task、调度及数据，直接继续 [sim 文件加载路径](../camodel/SKILL.md)。不要为了使用 helper 把多任务 case 缩成单任务。
+本文属于 [adapter 子 skill](../execution/sim/adapter/SKILL.md)，只描述普通 `.o` 的准备范围。已有 case 直接进入 [公共原生格式校验](sim-case-json.md)，包括无回读、多任务和多 block 的已知原生形式；校验失败停止，不能回退到 adapter。
 
 ## 1. 普通 `.o` 需要什么
 
@@ -39,7 +39,7 @@
 
 子参数、多核/多任务和别名缓冲区等可识别的越界形式会被拒绝；helper **不能从参数字节数识别 scalar 或混合 ABI**。`--abi ptr64` 必须符合原声明/host，不能为 scalar 槽补一个占位输入把它伪装成指针。含 scalar 的调用不在本适配范围，沿原加载器处理。模型本身存在更多字段和执行模式，本文未验证的形式不冒充已支持。
 
-## 2. 原生文件与字段
+## 2. 适配器使用的原生字段子集
 
 从运行 cwd 读取 `case/top.json`，其结构为 `chip0 → die0 → {case_path, sq_file}`。helper 生成 `case_path="./case/payload/"`、`sq_file="op_top.json"`。因此必须从 **case 的父目录** 启动原 `sim`；不是 `sim kernel.o`，也不是在 payload 目录启动。
 
@@ -51,7 +51,7 @@
 | queue `name`、`sq:[{name,id}]` | 名称字符串、整数 id；helper 只包装单 SQ id=0 | 原生队列合同 |
 | task `sqe_type`、`block_dim`、`mix` | `"AIV"`、整数 block 数、mix 模式；helper 为1 block、mix=0 | 原 kernel 类型、原 launch grid |
 | `stack_phy_base`、`hbm_para_addr` | 栈物理基址、参数块地址，均为字符串 | §3 的模型栈模式与操作者选择的GM布局 |
-| `schem`、`ratio` | 整数调度字段；非 mix 示例均为0 | 当前消费者的键是 **schem**，不是历史拼写 schm |
+| `schem`、`ratio` | 整数调度字段；非 mix 示例均为0 | adapter 要求 **schem**；公共原生校验另接受资产中的 schm，不改写原 case |
 | `group_dim`、`group_slice`、`loose` | 整数分组字段；helper 子集均为1 | 单 block AIV 原生调度合同 |
 | `aic_icache_prefetch_cnt`、`aiv_icache_prefetch_cnt`、`aic_dcache_prefetch_cnt`、`aiv_dcache_prefetch_cnt` | 显式非负整数；不在适配中替换 | 当前模型支持的原预取设置；示例不是自动调优 |
 | `BIN:{addr,name,offset}` | raw 镜像写到 addr，执行入口为 **addr+offset**；地址/偏移均为字符串 | helper 替换 name 为 kernel.bin、offset 为 ELF entry 相对镜像的偏移，保留 addr |
@@ -163,7 +163,7 @@ PY
 
 原编译目标/host为普通非SIMT AIV、上述需求在默认32KiB槽内且未改变模型栈模式时，可以采用本参考栈预算，不要求原host提供固定栈指针。元数据缺失并不等于kernel不能用：可取原编译器资源报告说明需求；无法取得则明确记录“kernel栈需求未证”，不要签字代替数据。自定义大栈、SIMT/动态栈、不同拓扑的各核栈偏移及多任务并发**未由本参考布局覆盖**；不能把一个kernel的通过或32MiB预留量推广为这些情况的容量上界。
 
-helper 的 `--gm-region BASE:BYTES`、`--queue-region BASE:BYTES`、`--stack-bytes BYTES` 是显式校验边界，不是第二份任务JSON或自动分配器。它检查区间正数、uint64解析及原生SQE低48位地址边界、保留区/代码/参数/每份输入互不重叠且都在GM区内；队列基址不同且64字节对齐、各至少容纳64字节，代码/参数/栈基址64字节对齐。**helper本身不检查上述协议容量或栈元数据**；采用参考区域或按协议手工核对完整区域，不把其最低对齐检查当容量证明。回读只允许在已初始化输入、代码或参数区内，不允许跨区或读取未声明内存。
+helper 的 `--gm-region BASE:BYTES`、`--queue-region BASE:BYTES`、`--stack-bytes BYTES` 是显式校验边界，不是第二份任务JSON或自动分配器。它检查区间正数、uint64解析及原生SQE低48位地址边界、保留区/代码/参数/每份输入互不重叠且都在GM区内；在本单die/SQ id0协议内，helper固化swap512字节、SQ `0x20000`字节、CQ `0x10000`字节，检查三者完整区间都在queue-region内、互不重叠及基址64字节对齐；代码/参数/栈基址仍须64字节对齐。无需再手算同一队列区间；失败返回2且不创建case。**helper仍不检查栈元数据或陌生模型版本支持关系**，栈需求继续按上节取原元数据/资源报告，未知不得冒充已证。此容量限制只属于adapter，不上移到原生cases公共validator。回读只允许在已初始化输入、代码或参数区内，不允许跨区或读取未声明内存。
 
 ## 4. 离线适配命令
 
@@ -186,12 +186,12 @@ python -B "$A6_SKILL_DIR/scripts/prepare_camodel_case.py" \
 
 - `case/top.json`、`payload/op_top.json`、`payload/<name>_sq.json`、`payload/<name>_task.json` 是模型原生文件。
 - `payload/kernel.bin` 是完整负载；`payload/inputs/<slot>.bin` 是输入逐字节副本。除BIN文件/入口偏移及输入副本文件名外，不改task语义；queue内容保留。
-- `preparation.json` 记源路径/SHA、helper SHA、生成文件SHA、ELF身份/镜像大小、参数字节串、显式布局来源/各区间，以及 `model_started:false`。它不是启动成功或数值通过收据。
-- 新case目录已存在、路径含链接、格式/布局/ABI不支持时返回2；校验拒绝发生在建目录前。写盘故障可能留部分新目录，缺最终收据不能使用；保留失败证据，换新目录，不覆写续跑。运行目录须由操作者独占，不能与其它进程并发改名/替换文件。
+- `preparation.json` 记源路径/SHA、helper SHA、生成文件SHA、ELF身份/镜像大小、参数字节串、显式布局来源/各区间，以及共享校验的 `case_validation` 和 `model_started:false`。它不是启动成功或数值通过收据。
+- 新case目录已存在、路径含链接、格式/布局/ABI不支持时返回2；输入格式/布局拒绝发生在建目录前；写盘后由共享 `validate_case` 校验生成的原生图，成功才写 preparation 收据。写盘或生成后校验故障可能留部分新目录，缺最终收据不能使用；保留失败证据，换新目录，不覆写续跑。运行目录须由操作者独占，不能与其它进程并发改名/替换文件。
 
 ## 5. 接回唯一运行流程与原校验
 
-适配成功后回到 [sim 文件加载路径第2步](../camodel/SKILL.md#2-在全新目录准备副本)：准备同包 `sim`/库/必要配置副本；照原 [配置确认](../configuration/SKILL.md) → [即时资源门](../resources/SKILL.md) → 现有sim命令运行。helper 不创建模型库、不设置线程、不查资源、不生成runner；它不能旁路任何启动门。
+适配成功后回到 [sim 文件加载路径第2步](../execution/sim/SKILL.md#2-在全新目录准备副本)：先显式执行同一 `validate_sim_case.py --case-dir "$A6_RUN/case"`，失败停止；通过后准备同包 `sim`/库/必要配置副本；照原 [配置确认](../configuration/SKILL.md) → [即时资源门](../resources/SKILL.md) → 现有sim命令运行。helper 不创建模型库、不设置线程、不查资源、不生成runner；它不能旁路任何启动门。
 
 ### 无启动核对JSON与CFG的优先级
 

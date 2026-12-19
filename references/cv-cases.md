@@ -13,22 +13,22 @@
 
 ## 运行命令
 
-每个用例先按 [npusim/cannsim 程序运行路径](../triton/SKILL.md) 第 2 节完成环境选择、新运行目录、配置确认和资源预算准备，并核实本包的日志保留方式。不要复用上一个用例的 `A6_RUN` 和缓存，也不要直接对 `sources/` 运行 pytest 收集全部大 shape。
+先按[根入口](../SKILL.md)分流：FA/GEMM 属于程序输入，默认 [npusim](../execution/npusim/SKILL.md)，仅所选环境确认缺少npusim时走 [直接 CAModel](../execution/CAModel/SKILL.md)。明确指定入口按其选项；失败不换路。每个用例使用独立进程、运行目录与缓存，不直接对 `sources/` pytest 收集全部大 shape。
 
-用下面的资产复制替代向量示例的 `user_app.py` 复制命令：
+- **npusim**：先完成其第2节环境/新目录、配置确认与资源预算准备，核日志保留方式。用下列复制替代可选向量示例的复制；FA 设置 `A6_USER_COMMAND='python -u run_fa.py'`，GEMM 在另一轮设置 `A6_USER_COMMAND='python -u run_gemm.py'`。随后执行该入口完整门禁、USER_APP同步保全、record及外层收据核对，不另写直接 record 命令。
 
 ```bash
-cp -a "$A6_SKILL_DIR/assets/tests/." "$A6_RUN/"
-cd "$A6_RUN"
+cp -a "$A6_SKILL_DIR/assets/tests/." "$A6_RUN/" || exit 1
+cd "$A6_RUN" || exit 1
+# 本轮只选择对应原用例命令，例如FA；GEMM使用另一轮目录和缓存。
+A6_USER_COMMAND='python -u run_fa.py'
 ```
 
-随后在同一 bash 中执行该节从“配置与资源子skill的准备片段已在同一bash中执行”开始的完整运行片段。FA 仅将 `USER_APP` 第一行替换为 `python -u run_fa.py`；保留即时资源检查、同步日志保全与原退出码尾部、`record` 调用和外层收据检查，不另写直接 `record` 命令。原 Python 自然退出后再保全，保全结果与数值、应用及 SDK 退出码分别核对。
+- **直接 CAModel**：第2节复制前设置 `A6_INPUT_DIR="$A6_SKILL_DIR/assets/tests"`，保留完整本地 `support.py`、`sources/`、`data/` 布局。在该节同一bash设置 FA 的 `A6_APP_CMD=("$A6_NATIVE_PYTHON" -u run_fa.py)`，或另一轮 GEMM 的 `A6_APP_CMD=("$A6_NATIVE_PYTHON" -u run_gemm.py)`；继续完整第3节配置确认、资源预算与即时门，运行原命令并保全 stdout/stderr、退出码和模型原始产物。不要省门另写 Python 启动命令，不借 npusim 包装来验证直接路径。
 
-GEMM 在另一个独立进程、新运行目录和缓存中执行相同流程，仅将 `USER_APP` 第一行替换为 `python -u run_gemm.py`。向量加一仍按 npusim/cannsim 程序运行路径的独立示例运行。
+第三方依赖来自选定既有 Python 环境；本地模块与数据应解析到本轮副本，不能只复制入口漏掉 utils。需显式设置的数据根按原测试合同填写，不将随附切片伪装成完整原数据集。
 
-这里将 `tests/` 的内容完整复制到运行目录根，保留 `support.py`、`sources/` 和 `data/` 的相对关系。部分 cannsim 版本的命令路径解析可能把带目录的入口误判为文件路径；使用不带目录分隔符的入口文件名可避免这类兼容问题。具体限制须核对实际安装，不因此修改 CANN。
-
-需要上下文复用时，先按[源码修复与原生编译](environment.md#triton-native-context)修复所用 Triton，再以新进程和独立缓存运行；两个入口均保留原生构建路径，不注入外置库。FA 原始模块在 import 时查询 NPU 属性，源码修复必须在导入 `fa_all` 前完成；loader 修复不代表 autograd 或完整 FA 已修复。
+需要上下文复用时，先按[源码修复与原生编译](environment.md#triton-native-context)核对所用 Triton；FA import 可能查询设备属性，准备必须在导入前完成。副本中 backward 的临时处理同样只引用该环境文档，保持原参数与数值规则，不注入外置库。向量加一只是可选的独立示例，不替换用户输入。
 
 ## FA 的测试内容
 
@@ -60,7 +60,7 @@ GEMM 在另一个独立进程、新运行目录和缓存中执行相同流程，
 
 `assets/tests/sim/broadcast_to_AB_007_V121_AIV/` 是 sim 文件加载路径（`CAMODEL_CALL_TYPE=1`）加载所需的完整 9 文件副本，不含源码、启动器或 golden。顺序为 warmup（AIC，task 0）后 broadcast_to（AIV，task 1），各 64 blocks；9 个 JSON/bin/数据文件按原字节保存，`case/` 即运行目录要用的那份。
 
-它的准备流程是 [sim 文件加载路径](../camodel/SKILL.md) 第 2 节，不是上面的 FA/GEMM 复制命令：新建 `A6_RUN`，准备同包 `sim`、模型库和该包配置后，把 `case/` 复制进 `$A6_RUN/`，再从该目录完成同一配置确认、资源检查和 `./sim` 执行。复制命令与判定细节见该资产 README。
+它的准备流程是 [sim 文件加载路径](../execution/sim/SKILL.md) 第 2 节，不是上面的 FA/GEMM 复制命令：新建 `A6_RUN`，准备同包 `sim`、模型库和该包配置后，把 `case/` 复制进 `$A6_RUN/`，先通过统一 `validate_sim_case.py` 格式与引用校验，再从该目录完成同一配置确认、资源检查和 `./sim` 执行；校验失败直接停止，不转 adapter。复制命令与判定细节见该资产 README。
 
 验收只到任务取到、两个 64-block 任务完成和 `sim` 自然退出；没有数值 oracle 和 `ast_output_array` 回读，数值未验证，不能写成算子结果正确或通用 `.o` 适配通过。该资产已实跑验证配置加载、两个任务完成与自然退出；不包含数值验证。
 

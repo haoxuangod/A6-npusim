@@ -1,6 +1,7 @@
 """One-shot fallback admission check, never a launcher/lock/monitor.
 
-Policy is conservative project policy, not hardware limits or measured capacity.
+CPU capacity is a hard limit; current CPU load needs an explicit user choice.
+Memory reserve is conservative project policy, not a performance guarantee.
 """
 import argparse
 import base64
@@ -16,7 +17,7 @@ import time
 
 
 POLICY = dict(name='conservative-fallback', samples=3, interval_seconds=1,
-              cpu_reject_at_percent=80, memory_reserve_fraction=0.20)
+              cpu_warn_at_percent=80, memory_reserve_fraction=0.20)
 
 
 def cpu_percent(before, after):
@@ -102,8 +103,13 @@ def sample_windows():
     return json.loads(result.stdout.decode('utf-8-sig'))
 
 
-def evaluate(guest, host, wsl, task_memory_bytes, probe, threads, effective_cpus):
-    reasons = []
+def evaluate(guest, host, wsl, task_memory_bytes, probe, threads, effective_cpus,
+             cpu_load_choice=None):
+    reasons, cpu_warnings = [], []
+    capacities, idle_cpus = [], []
+    valid_data = True
+    if cpu_load_choice not in (None, 'recommended', 'original'):
+        reasons.append('invalid CPU load choice')
     valid_threads = type(threads) is int and threads > 0
     if not valid_threads:
         reasons.append('positive final thread budget required')
@@ -115,10 +121,13 @@ def evaluate(guest, host, wsl, task_memory_bytes, probe, threads, effective_cpus
     for label, samples in [('guest', guest)] + ([('host', host)] if wsl else []):
         if not isinstance(samples, list) or len(samples) != 3:
             reasons.append(label + ': three current samples required')
+            valid_data = False
             continue
+        sample_capacities, memory_totals = set(), set()
         for index, sample in enumerate(samples):
             if not isinstance(sample, dict):
                 reasons.append(label + ': invalid sample')
+                valid_data = False
                 continue
             cpu, total, available = (sample.get(key) for key in
                                      ('cpu_percent', 'total_bytes', 'available_bytes'))
@@ -126,18 +135,43 @@ def evaluate(guest, host, wsl, task_memory_bytes, probe, threads, effective_cpus
                     or type(total) is not int or total <= 0
                     or type(available) is not int or not 0 <= available <= total):
                 reasons.append(f'{label}[{index}]: invalid CPU/memory data')
+                valid_data = False
                 continue
-            if cpu >= POLICY['cpu_reject_at_percent']:
-                reasons.append(f'{label}[{index}]: CPU pressure {cpu}%')
+            memory_totals.add(total)
+            if cpu >= POLICY['cpu_warn_at_percent']:
+                cpu_warnings.append(f'{label}[{index}]: CPU pressure {cpu}%')
             cpus = effective_cpus if label == 'guest' else sample.get('logical_cpus')
             if type(cpus) is not int or cpus < 1:
                 reasons.append(f'{label}[{index}]: effective CPU capacity required')
-            elif valid_threads and threads > cpus * (1 - cpu / 100):
-                reasons.append(f'{label}[{index}]: final threads exceed currently idle CPU capacity')
+                valid_data = False
+            else:
+                sample_capacities.add(cpus)
+                capacities.append(cpus)
+                idle = cpus * ((100 - cpu) / 100)
+                idle_cpus.append(idle)
+                if valid_threads and threads > idle:
+                    cpu_warnings.append(f'{label}[{index}]: final threads exceed currently idle CPU capacity')
             budget = task_memory_bytes if type(task_memory_bytes) is int and task_memory_bytes >= 0 else 0
             if available - budget < total * POLICY['memory_reserve_fraction']:
                 reasons.append(f'{label}[{index}]: insufficient memory reserve after task budget')
-    return dict(allowed=not reasons, reasons=reasons, policy=POLICY,
+        if len(sample_capacities) > 1 or len(memory_totals) > 1:
+            reasons.append(label + ': inconsistent CPU/memory capacity across samples')
+            valid_data = False
+    cpu_capacity = min(capacities) if valid_data else None
+    recommended_threads = None
+    if cpu_capacity is not None and valid_threads:
+        if threads > cpu_capacity:
+            reasons.append('final threads exceed verified CPU capacity')
+        minimum_idle = min(idle_cpus)
+        recommended_threads = max(1, min(threads, cpu_capacity, math.floor(minimum_idle)))
+        if minimum_idle < 1:
+            cpu_warnings.append('one thread is only the minimum legal suggestion; '
+                                'does not guarantee idle CPU or performance')
+    status = ('rejected' if reasons else
+              'needs_cpu_choice' if cpu_warnings and cpu_load_choice is None else 'allowed')
+    return dict(allowed=status == 'allowed', status=status, reasons=reasons, policy=POLICY,
+                cpu_warnings=cpu_warnings, recommended_threads=recommended_threads,
+                cpu_capacity=cpu_capacity, cpu_load_choice=cpu_load_choice,
                 final_threads=threads, effective_cpus=effective_cpus,
                 task_memory_bytes=task_memory_bytes, probe=probe,
                 max_new_tasks=1, memory_guaranteed=False)
@@ -177,9 +211,14 @@ def main():
     parser.add_argument('--threads', type=int, required=True, help='final configuration thread budget')
     parser.add_argument('--effective-cpus', type=int, required=True, help='verified launch CPU capacity')
     parser.add_argument('--probe', action='store_true', help='first small serial probe only')
+    parser.add_argument('--cpu-load-choice', choices=('recommended', 'original'),
+                        help='actual user choice for this attempt; never bypasses hard limits')
     parser.add_argument('--wsl', action='store_true', help='require Windows host sampling even if autodetection misses')
     args = parser.parse_args()
-    receipt = dict(allowed=False, reasons=[], policy=POLICY,
+    receipt = dict(allowed=False, status='rejected', reasons=[], policy=POLICY,
+                   cpu_warnings=[], recommended_threads=None, cpu_capacity=None,
+                   cpu_load_choice=args.cpu_load_choice,
+                   max_new_tasks=1, memory_guaranteed=False,
                    final_threads=args.threads, effective_cpus=args.effective_cpus,
                    task_memory_bytes=args.task_memory_bytes, probe=args.probe,
                    started_at=datetime.now(timezone.utc).isoformat(), guest=None, host=None)
@@ -199,7 +238,8 @@ def main():
             receipt['guest'] = guest.result()
             receipt['host'] = host.result() if host is not None else None
         receipt.update(evaluate(receipt['guest'], receipt['host'], wsl,
-                                args.task_memory_bytes, args.probe, args.threads, args.effective_cpus))
+                                args.task_memory_bytes, args.probe, args.threads,
+                                args.effective_cpus, cpu_load_choice=args.cpu_load_choice))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         receipt['allowed'] = False
         receipt['reasons'].append(str(error))
@@ -213,6 +253,10 @@ def main():
         print(str(error), file=sys.stderr)
         return 2
     print(json.dumps(receipt, ensure_ascii=False, allow_nan=False))
+    if receipt['status'] == 'needs_cpu_choice':
+        print(f"本次 CPU 负载偏高：接受本次推荐 {receipt['recommended_threads']} 线程，"
+              f"还是保持原 {receipt['final_threads']} 线程？等待用户答复，尚未启动。", file=sys.stderr)
+        return 3
     return 0 if receipt['allowed'] else 2
 
 

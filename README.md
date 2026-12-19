@@ -6,42 +6,53 @@
 
 文件夹和 GitHub 仓库名称为 `A6-npusim`，skill 内部标识为 `a6-npusim`。从 [SKILL.md](SKILL.md) 开始，按输入只选一条路径：
 
-- [npusim/cannsim 程序运行路径](triton/SKILL.md)：Python/Triton 用例经实际安装的 `npusim.main` 或 `cannsim.main` 启动。
-- [sim 文件加载路径](camodel/SKILL.md)：已有完整case可直接沿原流程；普通 `.o` 加原用例接口/输入可按 [原生 case JSON 规则与离线适配](references/camodel-case-json.md) 准备，再调用该包 `sim`；不是直接执行任意 raw bin，也不再包一层 record。
+| 输入 | 执行方式 |
+|---|---|
+| Python、pytest/Triton 用例、自写 launch kernel 脚本 | 默认 [execution/npusim](execution/npusim/SKILL.md)，保留原命令、参数、选择范围与依赖 |
+| 上述程序在所选解释器/环境中确认缺少npusim，或明确指定直接运行 | [execution/CAModel](execution/CAModel/SKILL.md)：原生程序经同包 runtime/driver 直接执行模型 |
+| 完整 cases 目录/清单及引用资产 | [execution/sim](execution/sim/SKILL.md)：先 [公共校验](references/sim-case-json.md)，通过后沿配置与即时资源门执行 |
+| 普通 `.o` 加原用例信息 | [sim/adapter](execution/sim/adapter/SKILL.md) 离线准备后回同一 sim 公共校验，不是第四执行方式 |
+
+缺少npusim仅指所选环境的模块不存在，不包括依赖损坏、权限/配置、资源拒绝或编译/数值错误；这些错误停止，不自动换路重跑。明确指定入口就按其选项，不可用则说明原因。已有 case 校验失败停止，不自动转 adapter 修补；通过后运行该包 sim，不再包一层 record。主入口先确认类型/方式，非导入式npusim探测仅在[npusim子流程](execution/npusim/SKILL.md)内执行。
 
 | 目录 | 用途 |
 |---|---|
 | [configuration](configuration/SKILL.md) | 三类输入归一、环境适配与最终配置交付 |
 | [resources](resources/SKILL.md) | 紧贴启动的即时资源门（服务管理时在其槽内），拒绝时不启动 |
+| `execution/` | npusim、直接 CAModel 与 sim 三种执行方式；Triton 是输入类别 |
 | `config/` | 可复制的环境配置模板；不存机器专属配置 |
-| `scripts/` | 环境加载、模型配置、资源检查、日志保全和 case 离线适配工具 |
+| `scripts/` | 环境加载、模型配置、资源检查、日志保全、统一 case 校验和离线适配工具 |
 | `assets/` | 真实模型用例、输入及 golden 数据；`assets/tests/` 保持原相对布局和来源记录 |
 | `references/` | 环境、日志、周期分析、case 格式和准入规则 |
 | [references/experiences](references/experiences/launch_cpp_multi_case_session.md) | 通用经验参考，不是默认运行步骤 |
-| [references/issues](references/issues/0001%20明确cycle统计范围与耗时换算条件.md) | 待处理建议，不代表已实现能力 |
+| [references/issues](references/issues/0001%20%E6%98%8E%E7%A1%AEcycle%E7%BB%9F%E8%AE%A1%E8%8C%83%E5%9B%B4%E4%B8%8E%E8%80%97%E6%97%B6%E6%8D%A2%E7%AE%97%E6%9D%A1%E4%BB%B6.md) | 待处理建议，不代表已实现能力 |
 | [history](history/README.md) | 已退出主流程的历史问题与规避方法 |
 
-四个子 skill 分别承载配置确认、资源检查和两条运行路径；共享工具只放 `scripts/`，解释性材料归 `references/`。开发自测、运行目录、日志、生成的 case、评审报告和验收证据放仓库外，不混入上述源码目录。
+配置确认、资源检查和三条运行路径各有子 skill，sim 下的 adapter 仅负责离线准备；共享工具只放 `scripts/`，解释性材料归 `references/`。开发自测、运行目录、日志、生成的 case、评审报告和验收证据放仓库外，不混入上述源码目录。
 
-两条入口共用环境与资产，结束后分别核对数值、执行、退出状态，并执行同一套日志及 cycle 汇总。会话复用文档仅说明评估方法，不是现成的自动批量入口。
+三条入口共用环境与资产，结束后分别核对数值、执行、退出状态，并执行同一套日志及 cycle 汇总。会话复用文档仅说明评估方法，不是现成的自动批量入口。
+
+统一交付见 [根入口收尾](SKILL.md#统一结果交付三路共用)：三路结束后离线生成 `result.json` 和中文 `summary.txt`，用 `python3 -B scripts/validate_result.py --run-dir DIR` 从本轮证据重算核对。报告有效不等于运行成功，原始用例同名文件不得覆盖。
 
 ## 前提与配置
 
 实际模拟器流程面向 **Linux + bash**，依赖 `/proc`、Linux 共享库及目标包支持的主机架构。Windows 上可做文档和轻量静态检查，不代表 Windows 原生能运行这些模型。
 
-用户需自行合法取得并配置兼容的 CANN/模型、Python 环境及编译工具链：npusim/cannsim 程序运行路径需要 torch、torch_npu、Triton Ascend、成套 `bishengir-compile`/`meta_op.*.bc`、hivmc 和 bisheng；sim 文件加载路径最终需要完整任务资产，可从原 `.o`、接口及输入按上述规则离线适配，不要求事先已有回放包。不要按机器目录名或包名推断兼容性。
+顺序固定为：**明确用例类型 → 选择执行方式 → 子流程收齐参数并环境检查 → 配置确认 → 即时资源检查 → 执行**。主入口不激活CANN/Python、不探测后端。CANN包路径、用例路径必须明确；Triton额外必须明确Python环境路径。缺项一次列出用途并询问，补齐前不激活、不启动，不暗选其他安装；已有可信配置的明确值不重复问。
+
+用户自行合法取得兼容的CANN/模型。只有Triton输入（npusim或CAModel）必须具备torch/torch_npu/Triton Ascend及成套 `bishengir-compile`/`meta_op.*.bc`、hivmc、bisheng；普通Python/pytest按原程序解释器与真实依赖检查，native launch不强制Triton。sim只检查cases、同包sim/模型库/配置，公共helpers可用已确认的普通Python，不要求Triton虚拟环境。普通 `.o` 仍只按现有adapter合同准备，不扩能力。不能按文件扩展名、机器目录名或包名推断类型/兼容性。
 
 首次使用，将 [environment.example.sh](config/environment.example.sh) 复制为本地配置，填写绝对路径。`*.local.sh` 已由该 skill 忽略，不能把实际机器路径配置提交到仓库。配置通过 shell source 执行，只加载可信内容：
 
 ```bash
 cp /path/to/A6-npusim/config/environment.example.sh \
    /path/to/A6-npusim/config/environment.local.sh
-# 编辑 environment.local.sh，替换所有 /path/to/ 占位路径后再加载。
+# 在所选子流程收齐输入，填写已确认类型、来源及该类型必需路径；不用的可选项留空。
 source /path/to/A6-npusim/scripts/activate.sh \
        /path/to/A6-npusim/config/environment.local.sh || exit 1
 ```
 
-加载器只检查路径、加载环境和导出变量，不安装软件、不初始化设备、不写模型配置。`A6_MODEL_THREADS`默认留空：先读模型默认，再自动环境适配；非空只是有来源的期望输入，不证明模型采用。两入口先完成[配置确认](configuration/SKILL.md)，再执行[资源检查](resources/SKILL.md)（任务由服务管理时在其执行槽内，本机独立运行时直接用本机容量）；显式不适配须用户选择，资源不足仍不启动。缺省资源阈值是明确标注的保守启动策略，不是硬件极限或实测性能结论。需要上下文复用时，按[源码修复与原生编译](references/environment.md#triton-native-context)处理所用 Triton，不注入外置库。完整变量说明见[环境文档](references/environment.md)。
+加载器按需检查路径/权限、解释器身份及Triton必需模块，再加载环境和导出变量；不安装软件、不初始化设备、不写模型配置。npusim先以base加载并判断顶层存在性，再按最终选定方式补全检查；full成功也不是动态兼容证据，不替代子流程对原程序依赖和同包库的核验。`A6_MODEL_THREADS`默认留空：先读模型默认，再自动环境适配；非空只是有来源的期望输入，不证明模型采用。三入口先完成[配置确认](configuration/SKILL.md)，再执行[资源检查](resources/SKILL.md)（任务由服务管理时在其执行槽内，本机独立运行时直接用本机容量）；显式不适配须用户选择，资源不足仍不启动。缺省资源阈值是明确标注的保守启动策略，不是硬件极限或实测性能结论。需要上下文复用时，按[源码修复与原生编译](references/environment.md#triton-native-context)处理所用 Triton，不注入外置库。完整变量说明见[环境文档](references/environment.md)。
 
 ## 功能验证
 
@@ -53,21 +64,11 @@ Linux/WSL采样helper为一次性缺省门，不是新调度器；受限cgroup/a
 
 ## 贡献与准入
 
-共享内容遵循 [准入规则原文](references/skill-admission.md)。这是规则文档快照，**没有自动安装 hook、CI 或语义评审后端**；规则中的门禁与裁决协议不是本仓库已经部署的功能。
+共享变更按 [Skill变更审核规范v2](references/skill-admission.md) 审查。先阅读完整原文，按 M1–M10 检查完整候选包（主入口、参考文件、模板、继承规则及跨文件关系）和完整执行路径，而非仅patch。嵌套skill独立准入，各候选只含自有文件；交接变化用 `handoff_clauses` 提供对端条款/来源/摘要，不据此重审对端实现。
 
-三条准入边界：
+输出严格采用v2五分项 JSON，分别判断scope_fit、evidence_support、useful_change、proportionality、contract_preservation；每项passed、reason、methods齐全，reason包含按原文要求定位的连续原文引文。accepted等于五个passed的逻辑与；存在硬性缺陷时不能用复杂度收益抵消。字段、引文和不通过时的最小修复要求以完整规范为准，不增加评分或额外裁决协议。
 
-1. 不固化单次运行标识、临时路径、账本或原任务位置；保留稳定工具入口和真实数据合同。
-2. 不把任务素材、经验阈值、专属答案或词表写成通用方法；规则也覆盖脚本和配置默认值。真实 API、必要参数和明确隔离的测试夹具可以保留。
-3. 不将修订历史、尝试轮次或旧失败轨迹写成当前要求；改成可执行的现象、风险、处理和验证条件。
-
-提交前自检三问：
-
-1. 换内容、运行或代码库后，该方法是否仍有意义且可执行？
-2. 名称、数值、路径、判断是稳定接口必需，还是依赖当前任务或尝试历史？
-3. 读者能否直接知道做什么、为什么、如何验证，而不必复原任务经过？
-
-审查应针对拟提交版本和完整上下文；搜索命中不是自动违规，未命中也不等于完成语义审查。保留操作入口、验证条件和安全边界，不能为去机器信息删成空索引。
+这是实验规范文档快照，**没有自动安装 hook、CI 或语义评审后端，不替换正式准入配置**；没有新建审核框架。准入通过只证明符合该规范，不证明真实执行、性能或成功率改进。工具检查可验证字节、链接或格式，不能代替独立语义评审。
 
 ## 来源、许可与发布边界
 

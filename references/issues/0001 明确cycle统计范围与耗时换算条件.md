@@ -53,7 +53,7 @@ exec_time_ticks = max_tick - min_tick
 
 ## 验收标准
 
-- [ ] Triton 与 CAMODEL 两条入口均默认分列指令窗口 cycle 和完整任务 cycle。
+- [ ] npusim、直接 CAModel 与 sim 三条入口均默认分列指令窗口 cycle 和完整任务 cycle。
 - [ ] 缺失 block/核覆盖、launch 边界或时钟域证据时，不输出完整 kernel 耗时结论。
 - [ ] 未配对/拒绝记录与完整性限制随数值一起展示，而非只藏在附录。
 - [ ] 仅有 SDK 默认频率时，示例不生成 ns/us；有有效模型配置证据时才换算。

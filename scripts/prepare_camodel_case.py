@@ -3,14 +3,11 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import re
 import struct
 import sys
 
-
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
+from validate_sim_case import (address, fields, load_json, no_links, relative_name,
+                               require, uint, validate_case, validate_queue, validate_task)
 
 
 def sha(data):
@@ -97,34 +94,9 @@ def extract_elf(data, entry_name):
                        machine=machine, flags=flags)
 
 
-def unique_object(pairs):
-    result = {}
-    for key, value in pairs:
-        require(key not in result, 'duplicate JSON key: ' + key)
-        result[key] = value
-    return result
-
-
-def reject_number(value):
-    raise ValueError('float/nonfinite JSON number unsupported: ' + value)
-
-
 def keys(value, expected, label):
-    require(isinstance(value, dict) and set(value) == set(expected.split()),
-            label + ': missing/unknown fields; use the native subset in camodel-case-json.md')
-
-
-def uint(value, label, limit=0xffffffff):
-    require(type(value) is int and 0 <= value <= limit, label + ': unsigned integer required')
-    return value
-
-
-def address(value):
-    require(type(value) is str and re.fullmatch(r'(0x[0-9a-fA-F]+|[0-9]+)', value),
-            'address/size must be a decimal or 0x hexadecimal string')
-    number = int(value, 16 if value.startswith('0x') else 10)
-    require(number < 1 << 64, 'address/size overflows uint64')
-    return number
+    # Exact adapter subset, layered on the shared native field checks.
+    fields(value, expected, '', label)
 
 
 def interval(base, size):
@@ -141,22 +113,6 @@ def region(text):
 
 def contains(outer, inner):
     return outer[0] <= inner[0] < inner[1] <= outer[1]
-
-
-def no_links(path):
-    path = path.absolute()
-    require('..' not in path.parts, 'parent traversal is not supported')
-    for item in (path, *path.parents):
-        require(not item.is_symlink() and not (hasattr(item, 'is_junction') and item.is_junction()),
-                'symlink/junction path refused: ' + str(item))
-    return path
-
-
-def relative_name(name):
-    require(type(name) is str and name and all(
-        re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', part) and not part.endswith('.')
-        for part in name.split('/')), 'unsafe relative filename')
-    return name
 
 
 def prepare(args):
@@ -177,10 +133,10 @@ def prepare(args):
 
     elf = read(args.elf)
     image, elf_info = extract_elf(elf, args.entry)
-    task = json.loads(read(args.task), object_pairs_hook=unique_object,
-                      parse_float=reject_number, parse_constant=reject_number)
-    queue = json.loads(read(args.queue), object_pairs_hook=unique_object,
-                       parse_float=reject_number, parse_constant=reject_number)
+    task = load_json(read(args.task), str(args.task))
+    queue = load_json(read(args.queue), str(args.queue))
+    validate_task(task, str(args.task))
+    validate_queue(queue, str(args.queue))
     fixed = dict(sqe_type='AIV', block_dim=1, mix=0, schem=0, ratio=0,
                  group_dim=1, group_slice=1, loose=1)
     prefetch = ('aic_icache_prefetch_cnt', 'aiv_icache_prefetch_cnt',
@@ -190,23 +146,22 @@ def prepare(args):
     for key, value in fixed.items():
         require(type(task[key]) is type(value) and task[key] == value,
                 key + ': unsupported single-block nonmix AIV setting')
-    for key in prefetch:
-        uint(task[key], key)
-    keys(queue, 'name sq_ns_swap_buffer_addr cq_base_addr sq_base_addr sq', 'queue')
-    relative_name(queue['name'])
     require(isinstance(queue['sq'], list) and len(queue['sq']) == 1, 'one SQ required')
-    keys(queue['sq'][0], 'name id', 'SQ')
     require(uint(queue['sq'][0]['id'], 'SQ id') == 0, 'only SQ id 0 supported')
     stem = relative_name(queue['sq'][0]['name'])
     require('/' not in stem and stem != 'op_top', 'SQ name must be a simple nonreserved stem')
     gm, reserved_queue = region(args.gm_region), region(args.queue_region)
-    queue_points = [address(queue[k]) for k in ('sq_ns_swap_buffer_addr', 'sq_base_addr', 'cq_base_addr')]
-    require(len(set(queue_points)) == 3 and all(
-        p % 64 == 0 and contains(reserved_queue, interval(p, 64)) for p in queue_points),
-        'queue addresses must be distinct, 64-byte aligned and inside queue-region')
-    keys(task['BIN'], 'addr name offset', 'BIN')
-    relative_name(task['BIN']['name'])
-    address(task['BIN']['offset'])  # Explicitly replaced by ELF entry offset, not silently consumed.
+    # Confirmed single-die, SQ id 0 protocol capacities; not a native-case restriction.
+    queue_regions = [(key, interval(address(queue[key]), size)) for key, size in (
+        ('sq_ns_swap_buffer_addr', 512), ('sq_base_addr', 0x20000), ('cq_base_addr', 0x10000))]
+    for i, (name, bounds) in enumerate(queue_regions):
+        require(bounds[0] % 64 == 0 and contains(reserved_queue, bounds),
+                'queue ' + name + ': full protocol region must be 64-byte aligned and inside queue-region')
+        for other, previous in queue_regions[:i]:
+            require(bounds[1] <= previous[0] or previous[1] <= bounds[0],
+                    'queue protocol overlap: ' + name + ' / ' + other)
+    require('offset' in task['BIN'], 'BIN.offset: adapter requires an explicit offset')
+    # The validated native offset is explicitly replaced by the ELF entry offset.
     code, parameter, stack = [address(v) for v in
                               (task['BIN']['addr'], task['hbm_para_addr'], task['stack_phy_base'])]
     require(code % 64 == parameter % 64 == stack % 64 == 0, 'code/parameter/stack need 64-byte alignment')
@@ -240,7 +195,6 @@ def prepare(args):
     require(isinstance(outputs, list) and outputs, 'ast_output_array must declare original readbacks')
     names = set()
     for item in outputs:
-        keys(item, 'addr name size', 'ast_output_array')
         name = relative_name(item['name'])
         require(name.startswith('readback/') and name.count('/') == 1 and name.casefold() not in names,
                 'readback must have a unique readback/<filename> path')
@@ -273,6 +227,7 @@ def prepare(args):
     for name, data in files.items():
         with (output / name).open('xb') as handle:
             handle.write(data)
+    receipt['case_validation'] = validate_case(output)
     (output / 'preparation.json').write_bytes(encoded(receipt))  # Success marker, written last.
     return receipt
 

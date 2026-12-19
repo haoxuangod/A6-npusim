@@ -1,4 +1,4 @@
 interface:
   display_name: "A6-npusim"
-  short_description: "选择 Triton 或 CAMODEL 路径，验证运行并输出周期和估计耗时"
-  default_prompt: "使用 $a6-npusim，按输入选择 Triton 或 CAMODEL 子流程，验证结果并输出指令 cycle、模型配置和估计耗时。"
+  short_description: "程序默认 npusim，缺少时直接 CAModel；cases 走 sim"
+  default_prompt: "使用 $a6-npusim，程序输入默认 npusim，仅所选环境缺少时直接 CAModel；cases 走 sim。保留原命令与门禁，核数值、自然退出并汇总 cycle、模型配置和估计耗时。"
